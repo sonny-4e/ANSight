@@ -18,3 +18,8 @@ srodowisko/resources/**/*.mp4
 # wyniki badan (dane osob) - zapisuja sie przy kazdej sesji
 srodowisko/resources/measurements.csv
 srodowisko/resources/trials.csv
+# media do badania: filmy i muzyka tylko na wspolnym dysku (duze pliki, prawa autorskie)
+srodowisko/resources/media/filmy/*
+!srodowisko/resources/media/filmy/.gitkeep
+srodowisko/resources/media/muzyka/*
+!srodowisko/resources/media/muzyka/.gitkeep
