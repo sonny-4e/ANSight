@@ -12,3 +12,9 @@ data/*
 !data/.gitkeep
 aidlab_ecg_*.csv
 features_*.csv
+# program do badania (srodowisko)
+# filmy sa duze i moga byc chronione prawem autorskim - przekazujemy je przez wspolny dysk
+srodowisko/resources/**/*.mp4
+# wyniki badan (dane osob) - zapisuja sie przy kazdej sesji
+srodowisko/resources/measurements.csv
+srodowisko/resources/trials.csv
