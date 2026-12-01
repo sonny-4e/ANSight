@@ -13,6 +13,13 @@ from PyQt5.QtWidgets import QWidget, QPushButton, QLabel, QFormLayout, QLineEdit
 from src.model import builtin_tasks
 from src.view.measurement_page_components import video_widget, test_widget, builtin_task_widget
 
+DEBRIEF_TEXT = (
+    "KONIEC BADANIA – WAŻNA INFORMACJA\n\n"
+    "Dziękujemy za udział.\n\n"
+    "Wszystkie dane odnośnie Twoich wyników, miejsca w rankingu oraz komunikaty o słabej reakcji były FAŁSZYWE.\n"
+    "Była to część badania, która miała wywołać u Ciebie krótkotrwałą presję i stres.\n"
+    "Twoje rzeczywiste wyniki nie odbiegały od normy."
+)
 
 class MeasurementPage(QWidget):
     switch_window = QtCore.pyqtSignal()
@@ -120,6 +127,8 @@ class MeasurementPage(QWidget):
 
         self.results_label = QLabel("Good job! You scored " + str(random.randint(70, 99)) + "/100!")
         self.results_label.setObjectName("measurement_page_label")
+        self.results_label.setAlignment(QtCore.Qt.AlignCenter)
+        self.results_label.setWordWrap(True)
         self.tasks_layout.addWidget(self.results_label)
         self.results_label.hide()
 
@@ -210,7 +219,8 @@ class MeasurementPage(QWidget):
         if 'Video' in track_type_list:
             self.video_flag = True
             self.video_widget.show()
-            self.video_widget.start(self.task_list[self.task_idx])
+            self.video_widget.start(self.task_list[self.task_idx],
+                                    {"user_id": self.user_id, "task_no": self.task_idx})
         elif file_extension == ".txt":
             self.test_flag = True
             self.test_widget.show()
@@ -285,6 +295,24 @@ class MeasurementPage(QWidget):
             self.builtin_flag = False
             self.builtin_widget.stop()
 
+    def has_deception_task(self):
+        for task in self.task_list:
+            path = task[3] if len(task) > 3 else ""
+            if builtin_tasks.is_builtin(path):
+                kind, params = builtin_tasks.parse_path(path)
+                if kind == builtin_tasks.STROOP and params.get("mid_message"):
+                    return True
+        return False
+
+    def show_results(self):
+        if self.has_deception_task():
+            self.results_label.setStyleSheet("font-size: 20px; padding: 30px;")
+            self.results_label.setText(DEBRIEF_TEXT)
+        else:
+            self.results_label.setStyleSheet("")
+            self.results_label.setText("Good job! You scored " + str(random.randint(70, 99)) + "/100!")
+        self.results_label.show()
+
     def switch_task(self, data):
         self.test_time_now = self.elapsed_str()
         self.task_measurements.append(self.test_time_now)
@@ -299,7 +327,7 @@ class MeasurementPage(QWidget):
             self.reset()
             self.user_data.hide()
             self.start_btn.setEnabled(False)
-            self.results_label.show()
+            self.show_results()
             # self.write_to_txt([datetime.now().strftime("%Y%m%d%H%M%S%f")[:-3], 'flag', 'none', 'end scenario',
             #                    'aplikacja', 'teamProjectMDA.exe', 'stymulacja.txt', 'none', 'none', 'none', 'none',
             #                    'none', 'none', 'none', 'none', 'none', 'none', 'none'])
@@ -309,7 +337,7 @@ class MeasurementPage(QWidget):
         self.reset()
         self.user_data.hide()
         self.start_btn.setEnabled(False)
-        self.results_label.show()
+        self.show_results()
         # self.write_to_txt([datetime.now().strftime("%Y%m%d%H%M%S%f")[:-3], 'flag', 'none', 'end scenario',
         #                    'aplikacja', 'teamProjectMDA.exe', 'stymulacja.txt', 'none', 'none', 'none', 'none',
         #                    'none', 'none', 'none', 'none', 'none', 'none', 'none'])

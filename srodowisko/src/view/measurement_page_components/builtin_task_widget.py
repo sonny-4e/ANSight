@@ -1,4 +1,4 @@
-"""Okno pelnoekranowe uruchamiajace zadania wbudowane: relaks, N-back, podazanie wzrokiem, PASAT wzrokowy.
+"""Okno pelnoekranowe uruchamiajace zadania wbudowane: relaks, N-back, podazanie wzrokiem, PASAT wzrokowy, Stroop.
 
 Wszystkie etapy maja to samo tlo i bodzce na srodku ekranu - wazne dla pomiaru zrenicy
 w Tobii Pro Glasses 3 (zrenica reaguje tez na jasnosc ekranu).
@@ -28,9 +28,36 @@ TRIALS_HEADER = ["user", "task_no", "task_name", "kind", "event", "epoch_ms", "s
 
 SOUND_DISTRACTOR = "resources/calibration_resources/alarm_2.wav"
 SOUND_STARTLE = "resources/calibration_resources/alarm2sec.wav"
+SOUND_ERROR = "resources/calibration_resources/dzwieki/Blad.wav"
+SOUND_TICK = "resources/calibration_resources/dzwieki/Zegar.wav"
 
 # litery dla N-back (bez X - X jest celem w 0-back)
 LETTERS = "BCDFGHJKLMNPRSTVZ"
+
+# (nazwa_koloru, kolor_czcionki_hex, klawisz_Qt, kod_odpowiedzi)
+STROOP_COLORS = [
+    ("CZERWONY", "#ff5252", QtCore.Qt.Key_1, "1_CZERWONY"),
+    ("ZIELONY", "#5cd65c", QtCore.Qt.Key_2, "2_ZIELONY"),
+    ("NIEBIESKI", "#4da6ff", QtCore.Qt.Key_3, "3_NIEBIESKI"),
+    ("ŻÓŁTY", "#ffd54f", QtCore.Qt.Key_4, "4_ZOLTY"),
+]
+STROOP_KEY_MAP = {
+    QtCore.Qt.Key_1: "1_CZERWONY",
+    QtCore.Qt.Key_2: "2_ZIELONY",
+    QtCore.Qt.Key_3: "3_NIEBIESKI",
+    QtCore.Qt.Key_4: "4_ZOLTY",
+}
+
+RANKING_PAUSE_MS = 10000
+
+RANKING_TEXT = (
+    "AKTUALNY RANKING UCZESTNIKÓW – POŁOWA ZADANIA\n"
+    "TWOJA OBECNA POZYCJA: 10/12 miejsce\n\n"
+    "ŚREDNI CZAS REAKCJI GRUPY: 0.88 s  /  TWÓJ WYNIK: 1.27 s\n"
+    "POPRAWNOŚĆ GRUPY: 91%  /  TWÓJ WYNIK: 74%\n\n"
+    "WYNIK JEST PONIŻEJ ŚREDNIEJ\n"
+    "REAGUJ SZYBCIEJ NA ZADANIA I SPRÓBUJ POPEŁNIAĆ MNIEJ BŁĘDÓW W DRUGIEJ CZĘŚCI ZADANIA"
+)
 
 BACKGROUND = "#323232"
 FOREGROUND = "#e6e6e6"
@@ -57,6 +84,16 @@ def instruction_text(kind, params):
             rule = "Naciśnij SPACJĘ, gdy litera jest taka sama\njak litera sprzed %d liter." % n
         body = "Zadanie z literami\n\nNa środku ekranu będą pojawiać się litery.\n" + rule + \
                "\nW pozostałych przypadkach nic nie naciskaj."
+    elif kind == builtin_tasks.STROOP:
+        body = "Zadanie KOLORY\n\n" \
+               "Na ekranie pojawią się kolory oraz nazwy kolorów.\n" \
+               "Twoim zadaniem jest wybranie, JAKI KOLOR WIDZISZ NA EKRANIE,\n" \
+               "w jak najszybszym czasie.\n\n" \
+               "Wykonuj zadanie w ciszy.\n" \
+               "Na odpowiedź masz 2 sekundy.\n" \
+               "Twoje wyniki będą na bieżąco porównywane z resztą badanych.\n" \
+               "W połowie zobaczysz swój ranking porównany z pozostałymi uczestnikami badania.\n\n" \
+               "1 – CZERWONY      2 – ZIELONY      3 – NIEBIESKI      4 – ŻÓŁTY"
     else:
         body = "Zadanie z cyframi\n\nNa ekranie będą pojawiać się cyfry.\n" \
                "Dodaj każdą nową cyfrę do cyfry poprzedniej\ni wpisz wynik na klawiaturze.\n" \
@@ -78,15 +115,29 @@ class BuiltinTaskWidget(QWidget):
         self.setLayout(layout)
         layout.setAlignment(QtCore.Qt.AlignCenter)
 
-        # zegar odliczajacy (faza presji w N-back) - u gory ekranu
+        # zegar odliczajacy (faza presji w N-back / Stroop) - u gory ekranu
         self.clock_label = QLabel("")
         self.clock_label.setAlignment(QtCore.Qt.AlignCenter)
         self.clock_label.setStyleSheet("font-size: 44px; color: #c8c8c8;")
         layout.addWidget(self.clock_label)
 
+        # przypomnienie o pozycji w rankingu w 2. polowie Stroopa
+        self.warning_label = QLabel("")
+        self.warning_label.setAlignment(QtCore.Qt.AlignCenter)
+        self.warning_label.setStyleSheet("font-size: 24px; color: #ff8a65; font-weight: bold;")
+        self.warning_label.hide()
+        layout.addWidget(self.warning_label)
+
+        # pelny ekran rankingu wyswietlany w polowie zadania Stroopa
+        self.ranking_label = QLabel("")
+        self.ranking_label.setAlignment(QtCore.Qt.AlignCenter)
+        self.ranking_label.setStyleSheet("font-size: 28px; color: #ff8a65; font-weight: bold; line-height: 1.4;")
+        self.ranking_label.hide()
+        layout.addWidget(self.ranking_label)
+
         self.instruction_label = QLabel("")
         self.instruction_label.setAlignment(QtCore.Qt.AlignCenter)
-        self.instruction_label.setStyleSheet("font-size: 28px;")
+        self.instruction_label.setStyleSheet("font-size: 26px;")
         layout.addWidget(self.instruction_label)
 
         self.stimulus_label = QLabel("")
@@ -97,6 +148,13 @@ class BuiltinTaskWidget(QWidget):
         self.answer_label.setAlignment(QtCore.Qt.AlignCenter)
         layout.addWidget(self.answer_label)
 
+        # legenda klawiszy dla Stroopa (zeby badany nie patrzyl na klawiature)
+        self.legend_label = QLabel("")
+        self.legend_label.setAlignment(QtCore.Qt.AlignCenter)
+        self.legend_label.setStyleSheet("font-size: 22px; color: #b0b0b0; margin-top: 24px;")
+        self.legend_label.hide()
+        layout.addWidget(self.legend_label)
+
         # kropka do podazania wzrokiem - poza ukladem, przesuwana recznie
         self.pursuit_dot = QLabel(self)
         self.pursuit_dot.hide()
@@ -106,12 +164,16 @@ class BuiltinTaskWidget(QWidget):
         self.step_timer = self.make_timer(self.next_trial)
         self.hide_timer = self.make_timer(lambda: self.stimulus_label.setText(""))
         self.feedback_timer = self.make_timer(self.clear_answer)
+        self.ranking_timer = self.make_timer(self.resume_after_ranking)
         self.frame_timer = QtCore.QTimer()
         self.frame_timer.setTimerType(QtCore.Qt.PreciseTimer)
         self.frame_timer.timeout.connect(self.frame)
         self.sound_timers = []
         self.music = QMediaPlayer(None)
         self.music.mediaStatusChanged.connect(self.music_status)
+        self.error_player = QMediaPlayer(None)
+        self.error_player.setMedia(QMediaContent(QUrl.fromLocalFile(os.path.abspath(SOUND_ERROR))))
+        self.error_player.setVolume(100)
 
         self.state = "idle"
         self.task = None
@@ -122,6 +184,10 @@ class BuiltinTaskWidget(QWidget):
         self.trials = []
         self.current = None
         self.pressure_logged = False
+        self.halfway_logged = False
+        self.in_ranking_pause = False
+        self.pause_start_ms = 0
+        self.pause_offset_ms = 0
         self.last_pos_log = -1
 
     @staticmethod
@@ -133,8 +199,14 @@ class BuiltinTaskWidget(QWidget):
         return timer
 
     def all_timers(self):
-        return [self.end_timer, self.step_timer, self.hide_timer, self.feedback_timer, self.frame_timer] \
-            + self.sound_timers
+        return [
+            self.end_timer,
+            self.step_timer,
+            self.hide_timer,
+            self.feedback_timer,
+            self.ranking_timer,
+            self.frame_timer,
+        ] + self.sound_timers
 
     # ---------- start / koniec ----------
 
@@ -147,11 +219,23 @@ class BuiltinTaskWidget(QWidget):
         self.trials = []
         self.current = None
         self.pressure_logged = False
+        self.halfway_logged = False
+        self.in_ranking_pause = False
+        self.pause_start_ms = 0
+        self.pause_offset_ms = 0
         self.last_pos_log = -1
         self.state = "instruction"
         self.stimulus_label.clear()
+        self.stimulus_label.show()
         self.answer_label.setText("")
+        self.answer_label.show()
         self.clock_label.setText("")
+        self.warning_label.setText("")
+        self.warning_label.hide()
+        self.ranking_label.setText("")
+        self.ranking_label.hide()
+        self.legend_label.setText("")
+        self.legend_label.hide()
         self.pursuit_dot.hide()
         self.instruction_label.setText(instruction_text(self.kind, self.params))
         self.instruction_label.show()
@@ -169,6 +253,7 @@ class BuiltinTaskWidget(QWidget):
         if self.kind == builtin_tasks.REST:
             self.show_rest_display()
             if self.params["music"]:
+                self.music.setVolume(100)
                 self.start_music(self.params["music"])
             if self.params["startle"]:
                 at = random.uniform(self.params["startle_from"], self.params["startle_to"]) * self.duration_ms
@@ -188,6 +273,14 @@ class BuiltinTaskWidget(QWidget):
                         self.schedule_sound(at, SOUND_DISTRACTOR, "distractor")
                 if self.params["clock"]:
                     self.frame_timer.start(200)
+            elif self.kind == builtin_tasks.STROOP:
+                self.legend_label.setText("1 = CZERWONY     2 = ZIELONY     3 = NIEBIESKI     4 = ŻÓŁTY")
+                self.legend_label.show()
+                if self.params["clock"] or self.params["mid_message"]:
+                    self.frame_timer.start(200)
+                if self.params.get("tick_sound"):
+                    self.music.setVolume(35)
+                    self.start_music(SOUND_TICK)
             self.next_trial()
 
     def finish(self, aborted=False):
@@ -197,6 +290,10 @@ class BuiltinTaskWidget(QWidget):
             timer.stop()
         self.sound_timers = []
         self.music.stop()
+        self.in_ranking_pause = False
+        self.warning_label.hide()
+        self.ranking_label.hide()
+        self.legend_label.hide()
         if self.state == "running":
             self.close_trial()
         self.log("task_abort" if aborted else "task_end")
@@ -213,6 +310,10 @@ class BuiltinTaskWidget(QWidget):
             timer.stop()
         self.sound_timers = []
         self.music.stop()
+        self.in_ranking_pause = False
+        self.warning_label.hide()
+        self.ranking_label.hide()
+        self.legend_label.hide()
         self.state = "idle"
         self.hide()
 
@@ -241,14 +342,14 @@ class BuiltinTaskWidget(QWidget):
 
     def music_status(self, status):
         # zapetlenie muzyki do konca etapu
-        if status == QMediaPlayer.EndOfMedia and self.state == "running" and self.kind == builtin_tasks.REST:
+        if status == QMediaPlayer.EndOfMedia and self.state == "running" and self.kind in (builtin_tasks.REST, builtin_tasks.STROOP):
             self.music.setPosition(0)
             self.music.play()
 
-    # ---------- podazanie wzrokiem / zegar ----------
+    # ---------- podazanie wzrokiem / zegar / ranking ----------
 
     def frame(self):
-        if self.state != "running":
+        if self.state != "running" or self.in_ranking_pause:
             return
         t = self.clock.elapsed()
         if self.kind == builtin_tasks.PURSUIT:
@@ -268,6 +369,54 @@ class BuiltinTaskWidget(QWidget):
             remaining = max(0, self.duration_ms - t)
             seconds = (remaining + 999) // 1000
             self.clock_label.setText("%d:%02d" % (seconds // 60, seconds % 60))
+        elif self.kind == builtin_tasks.STROOP:
+            if self.params["mid_message"] and not self.halfway_logged and t >= self.duration_ms / 2:
+                self.show_halfway_ranking(t)
+                return
+            if self.params["clock"]:
+                remaining = max(0, (self.duration_ms + self.pause_offset_ms) - t)
+                seconds = (remaining + 999) // 1000
+                self.clock_label.setText("%d:%02d" % (seconds // 60, seconds % 60))
+
+    def show_halfway_ranking(self, t):
+        self.halfway_logged = True
+        self.in_ranking_pause = True
+        self.pause_start_ms = t
+        self.end_timer.stop()
+        self.step_timer.stop()
+        self.hide_timer.stop()
+        self.feedback_timer.stop()
+        self.close_trial()
+
+        self.clock_label.setText("")
+        self.stimulus_label.hide()
+        self.answer_label.hide()
+        self.legend_label.hide()
+
+        self.log("phase", stimulus="halfway_ranking_start", expected=int(t))
+        self.ranking_label.setText(RANKING_TEXT)
+        self.ranking_label.show()
+        self.ranking_timer.start(RANKING_PAUSE_MS)
+
+    def resume_after_ranking(self):
+        if self.state != "running":
+            return
+        self.in_ranking_pause = False
+        now_t = self.clock.elapsed()
+        self.pause_offset_ms += now_t - self.pause_start_ms
+        self.log("phase", stimulus="halfway_ranking_end", expected=int(now_t))
+
+        self.ranking_label.hide()
+        self.stimulus_label.show()
+        self.answer_label.show()
+        self.legend_label.show()
+
+        self.warning_label.setText("Twoja obecna pozycja: 10/12 miejsce – wynik poniżej średniej!")
+        self.warning_label.show()
+
+        remaining = max(1000, (self.duration_ms + self.pause_offset_ms) - now_t)
+        self.end_timer.start(remaining)
+        self.next_trial()
 
     def in_pressure_phase(self):
         """Faza presji N-back: ostatnie `fast_last` sekund (albo cale zadanie, gdy fast_last = 0)."""
@@ -299,6 +448,8 @@ class BuiltinTaskWidget(QWidget):
     # ---------- proby ----------
 
     def next_trial(self):
+        if self.in_ranking_pause:
+            return
         self.close_trial()
         idx = len(self.trials)
         if self.kind == builtin_tasks.NBACK:
@@ -312,6 +463,25 @@ class BuiltinTaskWidget(QWidget):
             self.current = {"trial": idx + 1, "stimulus": stimulus, "expected": "target" if is_target else "",
                             "isi_ms": isi, "response": "", "rt_ms": ""}
             font = "font-size: 140px; font-weight: bold;"
+        elif self.kind == builtin_tasks.STROOP:
+            word_text, ink_hex, expected_code, stimulus_desc = self.stroop_stimulus()
+            isi = self.params["isi"]
+            self.current = {
+                "trial": idx + 1,
+                "stimulus": stimulus_desc,
+                "expected": expected_code,
+                "isi_ms": isi,
+                "response": "",
+                "rt_ms": "",
+            }
+            self.stimulus_label.setStyleSheet("font-size: 120px; font-weight: bold; color: %s;" % ink_hex)
+            self.stimulus_label.setText(word_text)
+            self.current["onset_ms"] = self.clock.elapsed()
+            self.current["onset_epoch"] = int(time.time() * 1000)
+            self.trials.append(self.current)
+            self.hide_timer.start(self.params["show"])
+            self.step_timer.start(isi)
+            return
         else:
             digit = random.randint(1, 9)
             first_half = self.clock.elapsed() < self.duration_ms / 2
@@ -333,6 +503,14 @@ class BuiltinTaskWidget(QWidget):
         self.trials.append(self.current)
         self.hide_timer.start(self.params["show"])
         self.step_timer.start(isi)
+
+    def stroop_stimulus(self):
+        ink_name, ink_hex, _, expected_code = random.choice(STROOP_COLORS)
+        if random.random() < self.params["congruent"]:
+            word_name = ink_name
+        else:
+            word_name = random.choice([c[0] for c in STROOP_COLORS if c[0] != ink_name])
+        return word_name, ink_hex, expected_code, "%s|%s" % (word_name, ink_name)
 
     def nback_stimulus(self, idx):
         n = self.params["n"]
@@ -356,12 +534,25 @@ class BuiltinTaskWidget(QWidget):
         trial["rt_ms"] = self.clock.elapsed() - trial["onset_ms"]
         if self.kind == builtin_tasks.NBACK and trial["expected"] != "target":
             self.error_feedback("false_alarm")
+        elif self.kind == builtin_tasks.STROOP:
+            self.stimulus_label.setText("")
+            if trial["response"] != trial["expected"]:
+                self.error_feedback("wrong_color")
 
     def error_feedback(self, reason):
         if self.kind == builtin_tasks.NBACK and self.params["feedback"] and self.in_pressure_phase():
             self.answer_label.setStyleSheet("font-size: 48px; color: #ff6b6b; font-weight: bold;")
             self.answer_label.setText("Błąd!")
             self.feedback_timer.start(700)
+            self.log("feedback", stimulus=reason)
+        elif self.kind == builtin_tasks.STROOP:
+            if self.params["error_sound"]:
+                self.error_player.setPosition(0)
+                self.error_player.play()
+            if self.params["feedback"]:
+                self.answer_label.setStyleSheet("font-size: 44px; color: #ff6b6b; font-weight: bold;")
+                self.answer_label.setText("Za wolno!" if reason == "timeout" else "Błąd!")
+                self.feedback_timer.start(700)
             self.log("feedback", stimulus=reason)
 
     def clear_answer(self):
@@ -380,6 +571,13 @@ class BuiltinTaskWidget(QWidget):
                                 (False, True): "false_alarm", (False, False): "correct_rejection"}[(is_target, pressed)]
             if trial["correct"] == "miss" and self.state == "running":
                 self.error_feedback("miss")
+        elif self.kind == builtin_tasks.STROOP:
+            if trial["response"] == "":
+                trial["correct"] = "no_response"
+                if self.state == "running":
+                    self.error_feedback("timeout")
+            else:
+                trial["correct"] = "1" if trial["response"] == trial["expected"] else "0"
         else:
             if trial["expected"] == "":
                 trial["correct"] = "first_digit"
@@ -400,6 +598,12 @@ class BuiltinTaskWidget(QWidget):
             rts = [t["rt_ms"] for t in self.trials if t.get("correct") == "hit"]
             mean_rt = round(sum(rts) / len(rts)) if rts else "-"
             return ["hits=%d/%d;false_alarms=%d" % (hits, targets, false_alarms), "mean_rt_ms=%s" % mean_rt]
+        if self.kind == builtin_tasks.STROOP:
+            scored = [t for t in self.trials if t.get("correct") in ("1", "0", "no_response")]
+            correct = sum(t["correct"] == "1" for t in scored)
+            rts = [t["rt_ms"] for t in scored if t.get("correct") == "1"]
+            mean_rt = round(sum(rts) / len(rts)) if rts else "-"
+            return ["correct=%d/%d" % (correct, len(scored)), "mean_rt_ms=%s" % mean_rt]
         if self.kind == builtin_tasks.PASAT:
             scored = [t for t in self.trials if t.get("correct") in ("1", "0", "no_response")]
             correct = sum(t["correct"] == "1" for t in scored)
@@ -415,9 +619,11 @@ class BuiltinTaskWidget(QWidget):
             self.finish(aborted=True)
         elif self.state == "instruction" and key == QtCore.Qt.Key_Space:
             self.begin()
-        elif self.state == "running" and self.current is not None:
+        elif self.state == "running" and not self.in_ranking_pause and self.current is not None:
             if self.kind == builtin_tasks.NBACK and key == QtCore.Qt.Key_Space and not event.isAutoRepeat():
                 self.respond("space")
+            elif self.kind == builtin_tasks.STROOP and key in STROOP_KEY_MAP and not event.isAutoRepeat():
+                self.respond(STROOP_KEY_MAP[key])
             elif self.kind == builtin_tasks.PASAT:
                 self.pasat_key(key)
 

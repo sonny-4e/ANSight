@@ -33,6 +33,9 @@ PARAM_UI = {
     "log_hz": ("Zapis pozycji kropki [razy/s]", 1, 60, 1),
     "isi1": ("Odstęp cyfr - poziom 1 [ms]", 800, 10000, 100),
     "isi2": ("Odstęp cyfr - poziom 2 [ms]", 800, 10000, 100),
+    "congruent": ("Odsetek prób zgodnych (0 = zawsze inny kolor)", 0.0, 1.0, 0.05),
+    "sound": ("Dźwięk błędu / przekroczenia czasu", "bool"),
+    "mid_message": ("Komunikat presji w połowie zadania", "bool"),
 }
 
 
