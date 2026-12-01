@@ -1,9 +1,16 @@
+import csv
+import os
+import time
+from datetime import datetime
+
 from PyQt5 import QtCore
 from PyQt5.QtCore import QUrl
 from PyQt5.QtMultimedia import QMediaPlayer, QMediaContent
 from PyQt5.QtMultimediaWidgets import QVideoWidget
 from PyQt5.QtWidgets import QWidget, QVBoxLayout
 
+from src.model import builtin_tasks
+from src.view.measurement_page_components.builtin_task_widget import TRIALS_CSV, TRIALS_HEADER, prepare_trials_file
 
 class VideoWidget(QWidget):
     task_ended = QtCore.pyqtSignal(list)
@@ -12,47 +19,107 @@ class VideoWidget(QWidget):
         super(VideoWidget, self).__init__()
 
         self.video_data = []
-        # True tylko gdy trwa odtwarzanie zadania - chroni przed podwojnym zakonczeniem
-        # i przed przejsciem do kolejnego zadania przy recznym stop() (Reset / Back to menu)
         self.active = False
+        self.task = None
+        self.context = {}
+        self.duration_ms = 0
+        self.clock = QtCore.QElapsedTimer()
+
+        self.end_timer = QtCore.QTimer()
+        self.end_timer.setSingleShot(True)
+        self.end_timer.setTimerType(QtCore.Qt.PreciseTimer)
+        self.end_timer.timeout.connect(lambda: self.finish("empty"))
 
         layout = QVBoxLayout()
         self.setLayout(layout)
 
         self.video_widget = QVideoWidget()
         self.video_widget.setMaximumSize(800, 600)
+        self.video_widget.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.video_widget.installEventFilter(self)
         layout.addWidget(self.video_widget)
 
-        # Bez flagi VideoSurface - z nia backend Media Foundation nie odtwarza MP4
         self.media_player = QMediaPlayer(None)
         self.media_player.setVideoOutput(self.video_widget)
         self.media_player.mediaStatusChanged.connect(self.media_status_changed)
         self.media_player.error.connect(self.media_error)
 
+    def eventFilter(self, obj, event):
+        if obj is self.video_widget and event.type() == QtCore.QEvent.KeyPress:
+            if event.key() == QtCore.Qt.Key_Escape and self.active:
+                self.finish("aborted", aborted=True)
+                return True
+        return super(VideoWidget, self).eventFilter(obj, event)
+
+    def keyPressEvent(self, event):
+        if event.key() == QtCore.Qt.Key_Escape and self.active:
+            self.finish("aborted", aborted=True)
+        else:
+            super(VideoWidget, self).keyPressEvent(event)
+
     def media_status_changed(self, status):
-        if status == QMediaPlayer.EndOfMedia:
-            self.finish("empty")
+        if status == QMediaPlayer.EndOfMedia and self.active:
+            if self.duration_ms > 0 and self.end_timer.isActive():
+                self.media_player.setPosition(0)
+                self.media_player.play()
+            else:
+                self.finish("empty")
 
     def media_error(self, error):
         print("error: cannot play the video:", error, self.media_player.errorString())
         self.finish("error")
 
-    def finish(self, result):
+    def finish(self, result, aborted=False):
         if not self.active:
             return
         self.active = False
+        self.end_timer.stop()
+        self.media_player.stop()
+        self.log("task_abort" if aborted else "task_end", stimulus=result)
         self.video_widget.setFullScreen(False)
-        self.video_data = [result, result]
+        self.video_data = [result, "empty" if aborted else result]
         self.task_ended.emit(self.video_data)
 
-    def start(self, task):
+    def start(self, task, context=None):
+        self.task = task
+        self.context = context or {}
+        self.duration_ms = builtin_tasks.duration_ms(task[5] if len(task) > 5 else "", 0)
         self.video_data = []
         self.active = True
-        self.media_player.setMedia(QMediaContent(QUrl.fromLocalFile(task[3])))
+        self.clock.start()
+        self.log("task_start", expected=self.duration_ms, stimulus=task[3])
+        if self.duration_ms > 0:
+            self.end_timer.start(self.duration_ms)
+        self.media_player.setMedia(QMediaContent(QUrl.fromLocalFile(os.path.abspath(task[3]))))
         self.video_widget.setFullScreen(True)
+        self.video_widget.setFocus()
         self.media_player.play()
 
     def stop(self):
+        self.end_timer.stop()
+        if self.active:
+            self.log("task_abort")
         self.active = False
         self.media_player.stop()
         self.video_widget.setFullScreen(False)
+
+    def log(self, event, **fields):
+        epoch_ms = int(time.time() * 1000)
+        row = {
+            "user": self.context.get("user_id", ""),
+            "task_no": self.context.get("task_no", ""),
+            "task_name": self.task[1] if self.task else "",
+            "kind": "video",
+            "event": event,
+            "epoch_ms": epoch_ms,
+            "system_time": datetime.fromtimestamp(epoch_ms / 1000).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
+            "t_ms": self.clock.elapsed() if self.clock.isValid() else "",
+        }
+        row.update(fields)
+        path = self.context.get("trials_csv", TRIALS_CSV)
+        prepare_trials_file(path)
+        with open(path, "a", newline="", encoding="utf-8") as csvfile:
+            writer = csv.DictWriter(csvfile, fieldnames=TRIALS_HEADER, extrasaction="ignore")
+            if os.path.getsize(path) == 0:
+                writer.writeheader()
+            writer.writerow(row)

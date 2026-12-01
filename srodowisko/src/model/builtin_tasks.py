@@ -15,16 +15,24 @@ REST = "rest"
 NBACK = "nback"
 PURSUIT = "pursuit"
 PASAT = "pasat"
+STROOP = "stroop"
 
 KIND_LABELS = {
     REST: "Relaks / przerwa",
     NBACK: "N-back (litery)",
     PURSUIT: "Podążanie wzrokiem za kropką",
     PASAT: "PASAT wzrokowy (dodawanie cyfr)",
+    STROOP: "Test Stroopa (kolory)",
 }
 
 # relaks i podazanie wzrokiem to etapy "relax", zadania to "stress"
-KIND_TYPE = {REST: "relax", PURSUIT: "relax", NBACK: "stress", PASAT: "stress"}
+KIND_TYPE = {
+    REST: "relax",
+    PURSUIT: "relax",
+    NBACK: "stress",
+    PASAT: "stress",
+    STROOP: "stress",
+}
 
 # Wszystkie parametry kazdego rodzaju z wartosciami domyslnymi (czasy w ms, chyba ze napisano inaczej)
 DEFAULTS = {
@@ -60,10 +68,29 @@ DEFAULTS = {
         "isi2": 2000,            # ... w 2. polowie
         "show": 800,             # jak dlugo cyfra jest widoczna
     },
+    STROOP: {
+        "isi": 2000,             # czas na odpowiedz i odstep miedzy bodzcami [ms]
+        "show": 2000,            # jak dlugo slowo jest widoczne [ms]
+        "congruent": 0.0,        # odsetek prob zgodnych (0 = zawsze inny kolor niz slowo)
+        "clock": 1,              # 1 = zegar odliczajacy czas w tle
+        "error_sound": 1,              # 1 = dzwiek przy bledzie lub braku odpowiedzi
+        "feedback": 1,           # 1 = komunikat "Blad!" po pomylce
+        "mid_message": 1,        # 1 = komunikat w polowie etapu, ze idzie slabo
+        "tick_sound": 1,         # 1 = dzwiek tykania w trakcie testu
+    },
 }
 
 # Gotowe warianty etapow (do wyboru w kreatorze w Settings)
 VARIANTS = [
+    {"name": "Test Stroopa - kalibracja (2 s z presją)", "kind": STROOP,
+     "params": {"isi": 2000, "show": 2000, "congruent": 0.0, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 1, "tick_sound": 1},
+     "duration": "00:03:00"},
+    {"name": "Test Stroopa - spokojny (bez presji)", "kind": STROOP,
+     "params": {"isi": 2500, "show": 2500, "congruent": 0.2, "clock": 0, "sound": 0, "feedback": 0, "mid_message": 0},
+     "duration": "00:03:00"},
+    {"name": "Relaks - dźwięki natury (3 min)", "kind": REST,
+     "params": {"display": "image", "image": "resources/calibration_resources/obrazki/relax_nature.jpg", "music": "resources/calibration_resources/muzyka/rzeka.mp3"},
+     "duration": "00:03:00"},
     {"name": "Relaks - biała kropka", "kind": REST, "params": {"display": "dot"}, "duration": "00:05:00"},
     {"name": "Relaks - krzyżyk", "kind": REST, "params": {"display": "cross"}, "duration": "00:05:00"},
     {"name": "Przerwa z niespodziewanym dźwiękiem", "kind": REST,
@@ -92,6 +119,16 @@ def variant(name):
 
 # Gotowe protokoly (cale badanie) - lista nazw wariantow w kolejnosci
 PROTOCOLS = {
+    "Kalibracja - film, Stroop, relaks (ok. 9 min)": [
+        {"name": "Relaks film 1", "type": "relax",
+         "path": "resources/calibration_resources/filmy/relaks1.mp4", "duration": "00:01:00"},
+        {"name": "Relaks film 2", "type": "relax",
+         "path": "resources/calibration_resources/filmy/relaks2.mp4", "duration": "00:01:00"},
+        {"name": "Relaks film 3", "type": "relax",
+         "path": "resources/calibration_resources/filmy/relaks3.mp4", "duration": "00:01:00"},
+        "Test Stroopa - kalibracja (2 s z presją)",
+        "Relaks - dźwięki natury (3 min)",
+    ],
     "Listopad - 4 etapy (ok. 14 min)": [
         "Relaks - biała kropka",
         "N-back 2 z presją (2 min spokojnie, 1 min szybko, zegar, komunikat)",
@@ -149,9 +186,13 @@ def task_row(name, kind, params, duration, number=None):
 
 def protocol_tasks(protocol_name):
     rows = []
-    for number, variant_name in enumerate(PROTOCOLS[protocol_name], start=1):
-        v = variant(variant_name)
-        rows.append(task_row(v["name"], v["kind"], v["params"], v["duration"], number))
+    for number, item in enumerate(PROTOCOLS[protocol_name], start=1):
+        if isinstance(item, dict):
+            label = "%d %s" % (number, item["name"].replace(",", ""))
+            rows.append([label, item["type"], item["path"], "00:00:00", item["duration"]])
+        else:
+            v = variant(item)
+            rows.append(task_row(v["name"], v["kind"], v["params"], v["duration"], number))
     return rows
 
 
