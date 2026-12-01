@@ -86,7 +86,7 @@ VARIANTS = [
      "params": {"isi": 2000, "show": 2000, "congruent": 0.0, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 1, "tick_sound": 1},
      "duration": "00:03:00"},
     {"name": "Test Stroopa - spokojny (bez presji)", "kind": STROOP,
-     "params": {"isi": 2500, "show": 2500, "congruent": 0.2, "clock": 0, "sound": 0, "feedback": 0, "mid_message": 0},
+     "params": {"isi": 2500, "show": 2500, "congruent": 0.2, "clock": 0, "error_sound": 0, "feedback": 0, "mid_message": 0, "tick_sound": 0},
      "duration": "00:03:00"},
     {"name": "Relaks - dźwięki natury (3 min)", "kind": REST,
      "params": {"display": "image", "image": "resources/calibration_resources/obrazki/relax_nature.jpg", "music": "resources/calibration_resources/muzyka/rzeka.mp3"},
