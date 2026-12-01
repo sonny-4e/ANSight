@@ -23,3 +23,5 @@ srodowisko/resources/media/filmy/*
 !srodowisko/resources/media/filmy/.gitkeep
 srodowisko/resources/media/muzyka/*
 !srodowisko/resources/media/muzyka/.gitkeep
+# wyniki badan (dane osob) - folder na osobe, tylko lokalnie i na wspolnym dysku
+srodowisko/resources/wyniki/

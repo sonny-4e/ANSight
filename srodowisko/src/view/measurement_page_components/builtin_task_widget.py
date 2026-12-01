@@ -18,13 +18,16 @@ from PyQt5 import QtCore, QtMultimedia
 from PyQt5.QtCore import QUrl
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtMultimedia import QMediaPlayer, QMediaContent
-from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
+from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QHBoxLayout
 
 from src.model import builtin_tasks
 
 TRIALS_CSV = "resources/trials.csv"
 TRIALS_HEADER = ["user", "task_no", "task_name", "kind", "event", "epoch_ms", "system_time", "t_ms",
-                 "trial", "stimulus", "expected", "response", "correct", "rt_ms", "isi_ms", "x_px", "y_px"]
+                 "trial", "stimulus", "expected", "response", "correct", "rt_ms", "isi_ms", "x_px", "y_px",
+                 "part", "stage", "stage_name", "label"]
+# pola przekazywane przez okno sesji (context) i dopisywane do kazdego wiersza trials.csv
+CONTEXT_FIELDS = ["part", "stage", "stage_name", "label"]
 
 SOUND_DISTRACTOR = "resources/calibration_resources/alarm_2.wav"
 SOUND_STARTLE = "resources/calibration_resources/alarm2sec.wav"
@@ -47,6 +50,16 @@ STROOP_KEY_MAP = {
     QtCore.Qt.Key_3: "3_NIEBIESKI",
     QtCore.Qt.Key_4: "4_ZOLTY",
 }
+
+# Stroop z liczbami: odpowiedz strzalka po stronie liczby o wiekszej wartosci
+NUMBER_KEY_MAP = {
+    QtCore.Qt.Key_Left: "left",
+    QtCore.Qt.Key_Right: "right",
+}
+NUMBER_FONT_BIG = 170
+NUMBER_FONT_SMALL = 80
+
+HUD_RED = "#ff5252"
 
 RANKING_PAUSE_MS = 10000
 
@@ -115,6 +128,25 @@ class BuiltinTaskWidget(QWidget):
         self.setLayout(layout)
         layout.setAlignment(QtCore.Qt.AlignCenter)
 
+        # pasek u gory jak w StressInduction: etap i numer proby | "Zostalo czasu" | procent poprawnych
+        self.hud = QWidget()
+        hud_layout = QHBoxLayout()
+        hud_layout.setContentsMargins(40, 20, 40, 0)
+        self.hud.setLayout(hud_layout)
+        self.hud_left = QLabel("")
+        self.hud_left.setStyleSheet("font-family: Arial; font-size: 26px; color: #c8c8c8;")
+        self.hud_timer = QLabel("")
+        self.hud_timer.setAlignment(QtCore.Qt.AlignCenter)
+        self.hud_timer.setStyleSheet("font-family: Arial; font-size: 30px; font-weight: bold; color: %s;" % HUD_RED)
+        self.hud_score = QLabel("")
+        self.hud_score.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+        self.hud_score.setStyleSheet("font-family: Arial; font-size: 30px; font-weight: bold; color: %s;" % HUD_RED)
+        hud_layout.addWidget(self.hud_left, 1)
+        hud_layout.addWidget(self.hud_timer, 1)
+        hud_layout.addWidget(self.hud_score, 1)
+        self.hud.hide()
+        layout.addWidget(self.hud)
+
         # zegar odliczajacy (faza presji w N-back / Stroop) - u gory ekranu
         self.clock_label = QLabel("")
         self.clock_label.setAlignment(QtCore.Qt.AlignCenter)
@@ -162,7 +194,7 @@ class BuiltinTaskWidget(QWidget):
         self.clock = QtCore.QElapsedTimer()
         self.end_timer = self.make_timer(self.finish)
         self.step_timer = self.make_timer(self.next_trial)
-        self.hide_timer = self.make_timer(lambda: self.stimulus_label.setText(""))
+        self.hide_timer = self.make_timer(self.hide_stimulus)
         self.feedback_timer = self.make_timer(self.clear_answer)
         self.ranking_timer = self.make_timer(self.resume_after_ranking)
         self.frame_timer = QtCore.QTimer()
@@ -189,6 +221,9 @@ class BuiltinTaskWidget(QWidget):
         self.pause_start_ms = 0
         self.pause_offset_ms = 0
         self.last_pos_log = -1
+        self.in_gap = False          # Stroop z liczbami: przerwa po odpowiedzi
+        self.current_limit = 0       # Stroop z liczbami: aktualny limit na odpowiedz [ms]
+        self.last_score = None       # procent poprawnych z ostatniego zadania (dla okna sesji)
 
     @staticmethod
     def make_timer(slot):
@@ -224,6 +259,13 @@ class BuiltinTaskWidget(QWidget):
         self.pause_start_ms = 0
         self.pause_offset_ms = 0
         self.last_pos_log = -1
+        self.in_gap = False
+        self.current_limit = 0
+        self.last_score = None
+        self.hud.hide()
+        self.hud_left.setText("")
+        self.hud_timer.setText("")
+        self.hud_score.setText("")
         self.state = "instruction"
         self.stimulus_label.clear()
         self.stimulus_label.show()
@@ -237,11 +279,16 @@ class BuiltinTaskWidget(QWidget):
         self.legend_label.setText("")
         self.legend_label.hide()
         self.pursuit_dot.hide()
-        self.instruction_label.setText(instruction_text(self.kind, self.params))
-        self.instruction_label.show()
         self.showFullScreen()
         self.activateWindow()
         self.setFocus()
+        if self.context.get("skip_instruction"):
+            # instrukcje pokazuje okno sesji (ekran etapu jak w StressInduction)
+            self.instruction_label.hide()
+            self.begin()
+        else:
+            self.instruction_label.setText(instruction_text(self.kind, self.params))
+            self.instruction_label.show()
 
     def begin(self):
         self.state = "running"
@@ -271,16 +318,18 @@ class BuiltinTaskWidget(QWidget):
                 if self.params["sounds"] > 0:
                     for at in self.random_moments(self.params["sounds"]):
                         self.schedule_sound(at, SOUND_DISTRACTOR, "distractor")
-                if self.params["clock"]:
-                    self.frame_timer.start(200)
             elif self.kind == builtin_tasks.STROOP:
-                self.legend_label.setText("1 = CZERWONY     2 = ZIELONY     3 = NIEBIESKI     4 = ŻÓŁTY")
+                if self.params["mode"] == "number":
+                    self.legend_label.setText("←  lewa liczba większa          prawa liczba większa  →")
+                else:
+                    self.legend_label.setText("1 = CZERWONY     2 = ZIELONY     3 = NIEBIESKI     4 = ŻÓŁTY")
                 self.legend_label.show()
-                if self.params["clock"] or self.params["mid_message"]:
-                    self.frame_timer.start(200)
                 if self.params.get("tick_sound"):
                     self.music.setVolume(35)
                     self.start_music(SOUND_TICK)
+            # pasek u gory (etap, proba, czas, procent) i zegar odswiezane co 100 ms
+            self.hud.show()
+            self.frame_timer.start(100)
             self.next_trial()
 
     def finish(self, aborted=False):
@@ -294,10 +343,14 @@ class BuiltinTaskWidget(QWidget):
         self.warning_label.hide()
         self.ranking_label.hide()
         self.legend_label.hide()
-        if self.state == "running":
+        self.hud.hide()
+        was_running = self.state == "running"
+        self.state = "closing"
+        if was_running:
             self.close_trial()
         self.log("task_abort" if aborted else "task_end")
         self.state = "idle"
+        self.last_score = self.score_percent()
         summary = self.summary()
         if aborted:
             summary[0] = "aborted;" + summary[0]
@@ -314,6 +367,7 @@ class BuiltinTaskWidget(QWidget):
         self.warning_label.hide()
         self.ranking_label.hide()
         self.legend_label.hide()
+        self.hud.hide()
         self.state = "idle"
         self.hide()
 
@@ -365,10 +419,12 @@ class BuiltinTaskWidget(QWidget):
                 self.last_pos_log = t
                 self.log("target_pos", t_ms=t, x_px=int(x), y_px=int(y),
                          stimulus="%.3f" % (x / w), expected="%.3f" % (y / h))
-        elif self.kind == builtin_tasks.NBACK and self.in_pressure_phase():
-            remaining = max(0, self.duration_ms - t)
-            seconds = (remaining + 999) // 1000
-            self.clock_label.setText("%d:%02d" % (seconds // 60, seconds % 60))
+            return
+        if self.kind == builtin_tasks.NBACK:
+            if self.params["clock"] and self.in_pressure_phase():
+                remaining = max(0, self.duration_ms - t)
+                seconds = (remaining + 999) // 1000
+                self.clock_label.setText("%d:%02d" % (seconds // 60, seconds % 60))
         elif self.kind == builtin_tasks.STROOP:
             if self.params["mid_message"] and not self.halfway_logged and t >= self.duration_ms / 2:
                 self.show_halfway_ranking(t)
@@ -377,6 +433,29 @@ class BuiltinTaskWidget(QWidget):
                 remaining = max(0, (self.duration_ms + self.pause_offset_ms) - t)
                 seconds = (remaining + 999) // 1000
                 self.clock_label.setText("%d:%02d" % (seconds // 60, seconds % 60))
+        self.update_hud(t)
+
+    def update_hud(self, t):
+        """Pasek jak w StressInduction: etap i proba, czas na odpowiedz, procent poprawnych."""
+        stage = self.context.get("stage")
+        stage_count = self.context.get("stage_count")
+        left = "Etap %s z %s     " % (stage, stage_count) if stage and stage_count else ""
+        self.hud_left.setText(left + "Próba: %d" % len(self.trials))
+
+        # odliczanie czasu na odpowiedz - tylko tam, gdzie odpowiedz jest wymagana w kazdej probie z limitem
+        timer_text = ""
+        trial = self.current
+        if self.kind == builtin_tasks.STROOP and self.params["trial_timer"] and trial is not None \
+                and trial["response"] == "" and not self.in_gap:
+            limit = self.current_limit if self.params["mode"] == "number" else self.params["isi"]
+            if limit > 0:
+                left_ms = max(0, limit - (t - trial["onset_ms"]))
+                timer_text = "Zostało czasu: %.1f s" % (left_ms / 1000.0)
+        self.hud_timer.setText(timer_text)
+
+        score = self.score_percent() if self.params.get("score") else None
+        self.hud_score.setText("Poprawne: %d%%" % round(score) if score is not None else
+                               ("Poprawne: 100%" if self.params.get("score") else ""))
 
     def show_halfway_ranking(self, t):
         self.halfway_logged = True
@@ -392,6 +471,7 @@ class BuiltinTaskWidget(QWidget):
         self.stimulus_label.hide()
         self.answer_label.hide()
         self.legend_label.hide()
+        self.hud.hide()
 
         self.log("phase", stimulus="halfway_ranking_start", expected=int(t))
         self.ranking_label.setText(RANKING_TEXT)
@@ -410,6 +490,7 @@ class BuiltinTaskWidget(QWidget):
         self.stimulus_label.show()
         self.answer_label.show()
         self.legend_label.show()
+        self.hud.show()
 
         self.warning_label.setText("Twoja obecna pozycja: 10/12 miejsce – wynik poniżej średniej!")
         self.warning_label.show()
@@ -449,6 +530,10 @@ class BuiltinTaskWidget(QWidget):
 
     def next_trial(self):
         if self.in_ranking_pause:
+            return
+        if self.kind == builtin_tasks.STROOP and self.params["mode"] == "number":
+            # Stroop z liczbami ma wlasne tempo (odpowiedz -> przerwa -> kolejna para)
+            self.number_trial(len(self.trials))
             return
         self.close_trial()
         idx = len(self.trials)
@@ -504,6 +589,61 @@ class BuiltinTaskWidget(QWidget):
         self.hide_timer.start(self.params["show"])
         self.step_timer.start(isi)
 
+    def hide_stimulus(self):
+        """Koniec pokazywania bodzca: pusty ekran albo krzyzyk (N-back z fixation=1)."""
+        if self.kind == builtin_tasks.NBACK and self.params.get("fixation"):
+            self.stimulus_label.setStyleSheet("font-size: 90px; font-weight: bold;")
+            self.stimulus_label.setText("+")
+        else:
+            self.stimulus_label.setText("")
+
+    # ---------- Stroop z liczbami ----------
+
+    def number_limit(self, idx):
+        """Limit na odpowiedz dla proby idx: od limit_start co step_every prob krotszy o limit_step."""
+        start = self.params["limit_start"]
+        if start <= 0:
+            return 0
+        return max(self.params["limit_min"], start - self.params["limit_step"] * (idx // self.params["step_every"]))
+
+    def number_trial(self, idx):
+        """Para liczb o roznej wielkosci; odpowiedz = strona liczby o WIEKSZEJ WARTOSCI.
+        Wywolywane przez step_timer: po odpowiedzi (koniec przerwy) albo po uplywie limitu."""
+        if self.current is not None and self.current["response"] == "" and not self.in_gap:
+            # limit minal bez odpowiedzi: zapis bledu, krotka przerwa, potem kolejna para
+            self.close_trial()
+            self.stimulus_label.setText("")
+            self.in_gap = True
+            self.step_timer.start(self.params["gap"])
+            return
+        self.close_trial()
+        self.in_gap = False
+
+        left, right = random.sample(range(1, 10), 2)
+        larger_side = "left" if left > right else "right"
+        congruent = random.random() < self.params["congruent"]
+        # zgodna: wieksza wartosc wieksza czcionka; niezgodna: wieksza wartosc mniejsza czcionka
+        big_side = larger_side if congruent else ("right" if larger_side == "left" else "left")
+        left_size = NUMBER_FONT_BIG if big_side == "left" else NUMBER_FONT_SMALL
+        right_size = NUMBER_FONT_BIG if big_side == "right" else NUMBER_FONT_SMALL
+
+        limit = self.number_limit(idx)
+        if limit != self.current_limit:
+            self.log("phase", stimulus="limit", expected=limit)
+        self.current_limit = limit
+        self.current = {"trial": idx + 1,
+                        "stimulus": "%d|%d|%s" % (left, right, "zgodna" if congruent else "niezgodna"),
+                        "expected": larger_side, "isi_ms": limit, "response": "", "rt_ms": ""}
+        self.stimulus_label.setStyleSheet("font-weight: bold;")
+        self.stimulus_label.setText(
+            "<span style='font-size:%dpx'>%d</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"
+            "<span style='font-size:%dpx'>%d</span>" % (left_size, left, right_size, right))
+        self.current["onset_ms"] = self.clock.elapsed()
+        self.current["onset_epoch"] = int(time.time() * 1000)
+        self.trials.append(self.current)
+        if limit > 0:
+            self.step_timer.start(limit)
+
     def stroop_stimulus(self):
         ink_name, ink_hex, _, expected_code = random.choice(STROOP_COLORS)
         if random.random() < self.params["congruent"]:
@@ -537,18 +677,31 @@ class BuiltinTaskWidget(QWidget):
         elif self.kind == builtin_tasks.STROOP:
             self.stimulus_label.setText("")
             if trial["response"] != trial["expected"]:
-                self.error_feedback("wrong_color")
+                self.error_feedback("wrong_answer" if self.params["mode"] == "number" else "wrong_color")
+            if self.params["mode"] == "number":
+                # po odpowiedzi krotka przerwa i kolejna para liczb
+                self.in_gap = True
+                self.step_timer.stop()
+                self.step_timer.start(self.params["gap"])
+
+    def play_error_sound(self):
+        self.error_player.setPosition(0)
+        self.error_player.play()
 
     def error_feedback(self, reason):
-        if self.kind == builtin_tasks.NBACK and self.params["feedback"] and self.in_pressure_phase():
-            self.answer_label.setStyleSheet("font-size: 48px; color: #ff6b6b; font-weight: bold;")
-            self.answer_label.setText("Błąd!")
-            self.feedback_timer.start(700)
+        if self.kind == builtin_tasks.NBACK:
+            if not self.in_pressure_phase() or not (self.params["feedback"] or self.params["error_sound"]):
+                return
+            if self.params["error_sound"]:
+                self.play_error_sound()
+            if self.params["feedback"]:
+                self.answer_label.setStyleSheet("font-size: 48px; color: #ff6b6b; font-weight: bold;")
+                self.answer_label.setText("Błąd!")
+                self.feedback_timer.start(700)
             self.log("feedback", stimulus=reason)
         elif self.kind == builtin_tasks.STROOP:
             if self.params["error_sound"]:
-                self.error_player.setPosition(0)
-                self.error_player.play()
+                self.play_error_sound()
             if self.params["feedback"]:
                 self.answer_label.setStyleSheet("font-size: 44px; color: #ff6b6b; font-weight: bold;")
                 self.answer_label.setText("Za wolno!" if reason == "timeout" else "Błąd!")
@@ -564,7 +717,10 @@ class BuiltinTaskWidget(QWidget):
         if trial is None:
             return
         self.current = None
-        if self.kind == builtin_tasks.NBACK:
+        if self.state == "closing" and trial["response"] == "":
+            # proba przerwana koncem etapu - nie liczymy jej jako bledu
+            trial["correct"] = "cut_by_end"
+        elif self.kind == builtin_tasks.NBACK:
             pressed = trial["response"] != ""
             is_target = trial["expected"] == "target"
             trial["correct"] = {(True, True): "hit", (True, False): "miss",
@@ -588,6 +744,20 @@ class BuiltinTaskWidget(QWidget):
         self.log("trial", epoch_ms=trial["onset_epoch"], t_ms=trial["onset_ms"], trial=trial["trial"],
                  stimulus=trial["stimulus"], expected=trial["expected"], response=trial["response"],
                  correct=trial["correct"], rt_ms=trial["rt_ms"], isi_ms=trial["isi_ms"])
+
+    def score_percent(self):
+        """Procent poprawnych z zamknietych prob (None, gdy zadanie nie jest punktowane albo brak prob).
+        N-back: trafienia + poprawne pominiecia; Stroop/PASAT: poprawne odpowiedzi (brak odpowiedzi = blad)."""
+        if self.kind == builtin_tasks.NBACK:
+            closed = [t for t in self.trials if t.get("correct") in
+                      ("hit", "miss", "false_alarm", "correct_rejection")]
+            good = sum(t["correct"] in ("hit", "correct_rejection") for t in closed)
+        elif self.kind in (builtin_tasks.STROOP, builtin_tasks.PASAT):
+            closed = [t for t in self.trials if t.get("correct") in ("1", "0", "no_response")]
+            good = sum(t["correct"] == "1" for t in closed)
+        else:
+            return None
+        return 100.0 * good / len(closed) if closed else None
 
     def summary(self):
         """Dwie wartosci do glownego CSV (kolumny 11-12)."""
@@ -622,6 +792,9 @@ class BuiltinTaskWidget(QWidget):
         elif self.state == "running" and not self.in_ranking_pause and self.current is not None:
             if self.kind == builtin_tasks.NBACK and key == QtCore.Qt.Key_Space and not event.isAutoRepeat():
                 self.respond("space")
+            elif self.kind == builtin_tasks.STROOP and self.params["mode"] == "number":
+                if key in NUMBER_KEY_MAP and not event.isAutoRepeat() and not self.in_gap:
+                    self.respond(NUMBER_KEY_MAP[key])
             elif self.kind == builtin_tasks.STROOP and key in STROOP_KEY_MAP and not event.isAutoRepeat():
                 self.respond(STROOP_KEY_MAP[key])
             elif self.kind == builtin_tasks.PASAT:
@@ -654,6 +827,8 @@ class BuiltinTaskWidget(QWidget):
             "epoch_ms": int(time.time() * 1000),
             "t_ms": self.clock.elapsed() if self.clock.isValid() else "",
         }
+        for key in CONTEXT_FIELDS:
+            row[key] = self.context.get(key, "")
         row.update(fields)
         row["system_time"] = datetime.fromtimestamp(row["epoch_ms"] / 1000).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
         path = self.context.get("trials_csv", TRIALS_CSV)

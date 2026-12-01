@@ -10,7 +10,8 @@ from PyQt5.QtMultimediaWidgets import QVideoWidget
 from PyQt5.QtWidgets import QWidget, QVBoxLayout
 
 from src.model import builtin_tasks
-from src.view.measurement_page_components.builtin_task_widget import TRIALS_CSV, TRIALS_HEADER, prepare_trials_file
+from src.view.measurement_page_components.builtin_task_widget import TRIALS_CSV, TRIALS_HEADER, CONTEXT_FIELDS, \
+    prepare_trials_file
 
 class VideoWidget(QWidget):
     task_ended = QtCore.pyqtSignal(list)
@@ -115,6 +116,8 @@ class VideoWidget(QWidget):
             "system_time": datetime.fromtimestamp(epoch_ms / 1000).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
             "t_ms": self.clock.elapsed() if self.clock.isValid() else "",
         }
+        for key in CONTEXT_FIELDS:
+            row[key] = self.context.get(key, "")
         row.update(fields)
         path = self.context.get("trials_csv", TRIALS_CSV)
         prepare_trials_file(path)

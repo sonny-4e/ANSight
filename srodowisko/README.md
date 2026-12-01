@@ -1,8 +1,11 @@
 # Program do badania (srodowisko) – jak zmieniać kod
 
-Program pokazuje osobie badanej kolejne etapy badania (relaks, N-back, PASAT, śledzenie kropki, filmy, quizy) i zapisuje, kiedy co się działo. Ten plik opisuje, **gdzie w kodzie co jest i jak dodawać własne wersje testów**.
+Program prowadzi osobę badaną przez **kalibrację** i **test główny**, a przy tym zapisuje, kiedy co się działo i jakie były odpowiedzi. Oba przebiegi są **zapisane w kodzie**, w pliku `src/model/study.py`. W programie nie ma już ekranu do układania etapów (Settings).
 
-Najważniejsza zasada: **większość zmian robi się w jednym pliku – `src/model/builtin_tasks.py`**. Nowy wariant testu albo nowy protokół to kilka linijek bez ruszania reszty programu.
+Wygląd jest wzorowany na StressInduction, ale ma ciemne tło, bo jasność ekranu zmienia średnicę źrenicy:
+- przed każdym etapem: „Etap 2 z 8”, nazwa, czas trwania, numerowana instrukcja w ramce i minimalny wynik,
+- w trakcie zadania: pasek z etapem i numerem próby, czerwony zegar „Zostało czasu” i czerwony procent poprawnych,
+- na końcu testu: wyniki etapów na zielono lub czerwono, a potem wyjaśnienie, że ranking i komunikaty były fałszywe.
 
 ## Uruchomienie
 
@@ -11,133 +14,134 @@ cd srodowisko
 python main.py
 ```
 
-Potrzebne biblioteki: `PyQt5`, `pywin32`, `pymediainfo`. Filmy do kalibracji (`*.mp4`) nie są w gicie – trzeba je skopiować ze wspólnego dysku do `resources/calibration_resources/`.
+Potrzebne biblioteki: `PyQt5`, `pywin32`, `pymediainfo`. Filmy, muzyka i obrazki nie są w gicie, więc trzeba je skopiować ze wspólnego dysku (ścieżki są w `study.py` i `builtin_tasks.py`). Jeśli filmu brakuje, przez ten sam czas program pokazuje kropkę na ekranie. Dzięki temu da się go testować bez plików.
+
+## Jak wygląda badanie
+
+1. Na ekranie startowym prowadzący wpisuje kod osoby (P01…), płeć, wiek i dominującą rękę.
+2. Klika **Kalibracja**. Program przechodzi etapy z listy `CALIBRATION`, a badany zaczyna każdy etap SPACJĄ.
+3. Klika **Test główny**. Program przechodzi etapy z listy `MAIN_TEST`, a na końcu pokazuje wyniki i wyjaśnienie.
+
+Klawisze prowadzącego:
+- **Esc w trakcie zadania** – pomija zadanie i zapisuje `aborted`,
+- **Esc dwa razy na ekranie etapu** – przerywa całe badanie,
+- **Esc na ekranie końcowym** – powrót do ekranu startowego.
+
+## Gdzie są wyniki
+
+Każda osoba ma własny folder (poza gitem): `resources/wyniki/<kod>_<data>_<godzina>/`
+
+| Plik | Co zawiera |
+| --- | --- |
+| `ankieta.csv` | kod, płeć, wiek, ręka |
+| `etapy.csv` | jeden wiersz na etap: część (`kalibracja` / `test`), numer, nazwa, etykieta (`relax` / `load` / `stress`), początek i koniec (`epoch_ms`), wynik w %, próg, czy przerwany |
+| `trials.csv` | każde zdarzenie i próba z dokładnym czasem; kolumny `part`, `stage`, `stage_name` i `label` mówią, do którego etapu należy wiersz |
+
+Do łączenia z EKG i okularami używamy `epoch_ms`, czyli czasu komputera w ms od 1970.
 
 ## Z czego składa się kod
 
 ```
 srodowisko/
-├── main.py                       start programu
-├── src/
-│   ├── controller.py             łączy okna z bazą (co się dzieje po kliknięciu przycisku)
-│   ├── model/
-│   │   ├── builtin_tasks.py      ZADANIA: rodzaje, parametry, warianty, protokoły
-│   │   └── configuration_settings.py   zapis i odczyt bazy database.db
-│   └── view/                     okna
-│       ├── welcome_page.py       ekran startowy (Calibration, Test, Settings)
-│       ├── settings_page.py      układanie badania
-│       ├── measurement_page.py   prowadzenie badania (Test), zapis measurements.csv
-│       ├── calibration_window.py stała kalibracja (film, test kolorów)
-│       ├── measurement_page_components/
-│       │   ├── builtin_task_widget.py   WYKONANIE zadań wbudowanych, zapis trials.csv
-│       │   ├── test_widget.py           quizy z pliku .txt
-│       │   └── video_widget.py          filmy
-│       └── settings_page_components/
-│           ├── builtin_stage_dialog.py  okno „Add built-in stage...” (formularz parametrów)
-│           └── ...                      listy etapów, kolejność
-└── resources/
-    ├── database.db               konfiguracje i etapy (w gicie)
-    ├── schema.sql                struktura bazy
-    ├── calibration_resources/    dźwięki, obrazki, filmy
-    ├── measurements.csv          wyniki: jeden wiersz na etap (poza gitem)
-    └── trials.csv                wyniki: każda próba z dokładnym czasem (poza gitem)
+├── main.py                        start programu
+└── src/
+    ├── controller.py              łączy ekran startowy z oknem sesji
+    ├── model/
+    │   ├── study.py               PRZEBIEG BADANIA: etapy kalibracji i testu głównego, teksty instrukcji
+    │   ├── builtin_tasks.py       ZADANIA: rodzaje, parametry domyślne, warianty (VARIANTS)
+    │   └── results.py             folder wyników osoby, ankieta.csv, etapy.csv
+    └── view/
+        ├── welcome_page.py        ekran startowy: ankieta + przyciski Kalibracja i Test główny
+        ├── session_window.py      prowadzi etapy: ekran etapu, zadania, podsumowanie, wyjaśnienie
+        └── measurement_page_components/
+            ├── builtin_task_widget.py   WYKONANIE zadań (relaks, N-back, Stroop, PASAT, kropka), zapis trials.csv
+            └── video_widget.py          filmy
 ```
 
-## Jak program wykonuje badanie
+Nieużywane pliki ze starej wersji: `settings_page.py`, `measurement_page.py`, `calibration_window.py`, `configuration_settings.py`, `database.db` i `settings_page_components`. Można je usunąć.
 
-1. W **Settings** dodajemy etapy. Każdy etap to wiersz w tabeli `tasks` w `database.db`. Zadanie wbudowane ma w kolumnie `path` adres w postaci `builtin:<rodzaj>?parametr=wartość`, np. `builtin:nback?n=2&isi=1500`. Czas trwania jest w kolumnie `end_time` (`HH:MM:SS`).
-2. Po kliknięciu **Test** → **Start** `measurement_page.py` (funkcja `task_display`) bierze kolejne etapy i sprawdza ich `path`:
-   - `builtin:...` → `BuiltinTaskWidget` (relaks, N-back, kropka, PASAT),
-   - plik wideo → `VideoWidget`,
-   - plik `.txt` → `TestWidget` (quiz).
-3. `BuiltinTaskWidget.start()` odczytuje rodzaj i parametry funkcją `builtin_tasks.parse_path()`, pokazuje instrukcję i czeka na SPACJĘ. Potem `begin()` uruchamia zadanie, `next_trial()` pokazuje kolejne bodźce, a `finish()` kończy etap po czasie.
-4. Każde zdarzenie trafia do `resources/trials.csv` (funkcja `log()`), a podsumowanie etapu do `resources/measurements.csv`.
+## Jak zmienić przebieg badania
 
-## Własne wersje testów – od najprostszej zmiany
-
-### 1. Nowy wariant istniejącego testu (bez nowego kodu)
-
-Wariant to istniejący test z innymi parametrami, np. N-back 3 zamiast 2 albo szybszy PASAT. Dopisujemy go do listy `VARIANTS` w `src/model/builtin_tasks.py`:
+Wszystko jest w `src/model/study.py`. Każdy etap to słownik:
 
 ```python
-{"name": "N-back 3 z presją (zegar i komunikat przez cały czas)", "kind": NBACK,
- "params": {"n": 3, "isi": 2000, "clock": 1, "feedback": 1}, "duration": "00:04:00"},
+{
+    "title": "Litery – wersja szybka",          # nazwa na ekranie
+    "label": "stress",                          # relax / load / stress – etykieta do danych uczących
+    "points": [                                 # instrukcja, każdy punkt osobno (numerowana lista)
+        "Litery będą pojawiać się szybciej.",
+        "Naciśnij SPACJĘ, gdy litera jest taka sama jak litera sprzed DWÓCH liter.",
+    ],
+    "threshold": 90,                            # (opcjonalnie) minimalny wynik w %
+    "items": ["N-back 2 szybki z zegarem (3 min)"],   # zadania etapu po kolei
+},
 ```
 
-- `name` – nazwa widoczna w programie (bez przecinków, bo trafia do CSV),
-- `kind` – rodzaj testu: `REST`, `NBACK`, `PURSUIT`, `PASAT`,
-- `params` – tylko parametry inne niż domyślne. Wszystkie parametry z opisami i wartościami domyślnymi są w słowniku `DEFAULTS` w tym samym pliku,
-- `duration` – czas trwania `HH:MM:SS`.
+- **Kolejność etapów** to kolejność w liście `CALIBRATION` albo `MAIN_TEST`.
+- **Zadanie** w `items` to nazwa wariantu z `VARIANTS` (plik `builtin_tasks.py`) albo film: `{"video": "resources/media/filmy/plik.mp4", "duration": "00:04:00"}`.
+- **Czas etapu** wynika z czasu jego zadań. Ekran etapu sam wylicza „czas trwania około X minut”.
+- Literówka w nazwie wariantu daje błąd od razu przy starcie programu (`study.validate()`), a nie w trakcie badania.
 
-Po zapisaniu i ponownym uruchomieniu wariant jest w **Settings → Add built-in stage...** na liście gotowych wariantów.
+## Własne wersje testów
 
-To samo można zrobić bez kodu: w **Add built-in stage...** wybrać „Własne ustawienia” i zmienić parametry w formularzu. Wariant w kodzie ma tę zaletę, że każdy z nas ma go po `git pull`.
+### 1. Nowy wariant istniejącego zadania (bez nowego kodu)
 
-### 2. Nowy protokół (całe badanie)
-
-Protokół to lista wariantów w kolejności. Dopisujemy go do słownika `PROTOCOLS` w `builtin_tasks.py`:
+Wariant to istniejące zadanie z innymi parametrami. Dopisujemy go do `VARIANTS` w `builtin_tasks.py`, a potem używamy jego nazwy w `study.py`:
 
 ```python
-"Mój protokół - relaks i N-back (13 min)": [
-    "Relaks - biała kropka",
-    "N-back 2 z presją (2 min spokojnie, 1 min szybko, zegar, komunikat)",
-    "Relaks - biała kropka",
-],
+{"name": "N-back 3 z presją (3 min)", "kind": NBACK,
+ "params": {"n": 3, "isi": 1500, "fixation": 1, "clock": 1, "error_sound": 1, "score": 1},
+ "duration": "00:03:00"},
 ```
 
-Nazwy muszą być **dokładnie** takie jak `name` w `VARIANTS` (literówka = błąd przy dodawaniu). Czas każdego etapu bierze się z wariantu – jeśli w protokole relaks ma trwać 2 minuty, a nie 5, trzeba zrobić osobny wariant „Relaks 2 min”.
+Wszystkie parametry z opisami są w słowniku `DEFAULTS`. Najważniejsze:
 
-Protokół pojawia się w **Settings → Add protocol...** i dodaje wszystkie etapy naraz.
+| Zadanie | Parametr | Co robi |
+| --- | --- | --- |
+| relaks | `display`, `image`, `music` | kropka, krzyżyk albo obrazek; muzyka zapętlona do końca etapu |
+| N-back | `n`, `isi`, `show`, `fixation` | poziom, odstęp między literami, czas pokazania litery, krzyżyk między literami |
+| N-back | `clock`, `feedback`, `error_sound`, `score` | zegar, „Błąd!”, dźwięk błędu, procent poprawnych na ekranie |
+| Stroop | `mode` | `color` – nazwy kolorów (klawisze 1–4), `number` – dwie liczby (strzałki) |
+| Stroop | `isi` | `color`: czas na odpowiedź |
+| Stroop | `limit_start`, `limit_min`, `limit_step`, `step_every` | `number`: limit na odpowiedź, który skraca się co `step_every` prób (0 = bez limitu) |
+| Stroop | `mid_message`, `tick_sound`, `trial_timer`, `score` | fałszywy ranking w połowie, tykanie, „Zostało czasu”, procent poprawnych |
 
-### 3. Nowy parametr istniejącego testu
+Uwaga: w Stroopie z fałszywym rankingiem (kalibracja) `score` musi zostać `0`. Prawdziwy procent na ekranie kłóciłby się z rankingiem.
 
-Przykład: chcemy w N-back zmieniać kolor liter.
+### 2. Nowy parametr istniejącego zadania
 
-1. `builtin_tasks.py` → `DEFAULTS[NBACK]`: dopisać parametr z wartością domyślną, np. `"color": "#e6e6e6",`. Typ wartości domyślnej decyduje o typie (int, float albo tekst).
-2. `builtin_stage_dialog.py` → `PARAM_UI`: dopisać opis do formularza, np. `"color": ("Kolor liter", "text"),`. Bez tego pole i tak się pojawi, tylko z surową nazwą.
-3. `builtin_task_widget.py`: użyć parametru tam, gdzie test działa – tu w `next_trial()`, w stylu litery: `self.params["color"]`.
+1. `builtin_tasks.py` → `DEFAULTS[...]`: dopisać parametr z wartością domyślną. Typ wartości domyślnej (int, float, tekst) decyduje o typie.
+2. `builtin_task_widget.py`: użyć `self.params["nazwa"]` tam, gdzie zadanie działa.
 
-### 4. Zupełnie nowy test (np. test Stroopa)
-
-Nowy rodzaj testu wymaga zmian w dwóch plikach. Lista miejsc, w kolejności:
+### 3. Zupełnie nowe zadanie (np. uciekające kwadraty, tekst z reklamami)
 
 **`src/model/builtin_tasks.py`**
-
-1. Stała z nazwą rodzaju: `STROOP = "stroop"`.
-2. `KIND_LABELS`: nazwa w programie, np. `STROOP: "Test Stroopa (kolory)"`.
-3. `KIND_TYPE`: czy to etap `"stress"` czy `"relax"`.
-4. `DEFAULTS`: wszystkie parametry z wartościami domyślnymi, np. `STROOP: {"isi": 3000, "show": 3000, "congruent": 0.3, "clock": 1, "feedback": 1}`.
-5. `VARIANTS`: co najmniej jeden gotowy wariant.
+1. Stała z nazwą rodzaju, np. `SQUARES = "squares"`.
+2. `KIND_LABELS` i `KIND_TYPE`.
+3. `DEFAULTS[SQUARES]` z parametrami.
+4. Wariant w `VARIANTS`.
 
 **`src/view/measurement_page_components/builtin_task_widget.py`**
+5. `begin()`: start zadania (dla zadań z próbami gałąź `else` i `next_trial()`).
+6. `next_trial()`: nowy bodziec. Uwaga: ostatni `else` to PASAT, więc nowe zadanie potrzebuje własnego `elif` przed nim.
+7. `keyPressEvent()` (albo zdarzenia myszy): odpowiedź przez `self.respond(...)`.
+8. `close_trial()`: ocena próby (`trial["correct"]`).
+9. `score_percent()` i `summary()`: wynik do podsumowania i `trials.csv`.
 
-6. `instruction_text()`: dopisać `elif kind == builtin_tasks.STROOP:` z instrukcją dla osoby badanej. **Uwaga:** ostatni `else` w tej funkcji to instrukcja PASAT, więc nowy test musi mieć własny `elif` przed nim.
-7. `begin()`: jeśli test ma coś uruchomić na starcie (zegar, dźwięki), dopisać to w gałęzi `else`, tak jak dla `NBACK`.
-8. `next_trial()`: **ostatni `else` to PASAT**, więc trzeba dopisać `elif self.kind == builtin_tasks.STROOP:` przed nim. W tej gałęzi losujemy bodziec i ustawiamy `self.current = {"trial": idx + 1, "stimulus": ..., "expected": ..., "isi_ms": isi, "response": "", "rt_ms": ""}`.
-9. `keyPressEvent()`: obsługa klawiszy odpowiedzi, wywołanie `self.respond(wartość)`.
-10. `close_trial()`: ocena odpowiedzi – ustawienie `trial["correct"]` (np. `"1"`, `"0"`, `"no_response"`). Tu też: ostatni `else` to PASAT.
-11. `summary()`: dwie krótkie wartości do `measurements.csv`, np. `["correct=%d/%d" % (...), "mean_rt_ms=%s" % ...]`.
-12. Opcjonalnie `builtin_stage_dialog.py` → `PARAM_UI`: opisy nowych parametrów w formularzu.
+**`src/model/study.py`**
+10. Etap z instrukcją, który używa nowego wariantu.
 
-Najprościej skopiować gałęzie N-back i pozmieniać. N-back ma już zegar (`clock`), komunikat „Błąd!” (`feedback`) i fazę presji (`fast_last`), które przydadzą się w nowych testach stresowych.
-
-### 5. Quiz z pliku .txt i filmy (bez kodu)
-
-- **Quiz:** plik `.txt` w UTF-8, dodawany w Settings przyciskiem **Add file**. Format w `resources/przyklad_test_matematyczny.txt` (pytanie od cyfry, 4 odpowiedzi a–d, linia `Poprawna odpowiedź: b`). Kod: `test_widget.py`.
-- **Film:** plik `.mp4` dodawany przyciskiem **Add file**. Baza zapamiętuje pełną ścieżkę, więc po przeniesieniu filmu trzeba go dodać jeszcze raz. Kod: `video_widget.py`.
+Wzorem może być Stroop z liczbami (`number_trial()`): ma własne tempo, limit czasu i przerwę po odpowiedzi.
 
 ## Zapis danych – czego nie psuć
 
-Każdy nowy test musi zapisywać zdarzenia przez `self.log("nazwa_zdarzenia", ...)`. Bez tego nie połączymy EKG i okularów z etapami badania.
-
-- `log()` sam dopisuje kod osoby, numer i nazwę etapu, `epoch_ms` (czas komputera w ms od 1970 – po nim łączymy dane) i `t_ms` (czas od startu etapu).
-- Zdarzenia, na których opiera się analiza: `task_start`, `task_end`, `task_abort` (zapisywane automatycznie w `begin()` i `finish()`), `trial` (każda próba, z `close_trial()`), `phase`, `sound`, `feedback`.
-- Kolumny pliku są w `TRIALS_HEADER`. Nowe kolumny dopisujemy **na końcu** listy. Przy zmianie nagłówka stary `trials.csv` zostanie odłożony jako `trials_old_<data>.csv`.
-- Wszystkie testy mają to samo ciemne tło (`BACKGROUND`, `FOREGROUND`), bo jasność ekranu zmienia średnicę źrenicy. Nowy test nie powinien zmieniać tła.
+- Każde zadanie zapisuje zdarzenia przez `self.log("zdarzenie", ...)`. `log()` sam dopisuje kod osoby, etap, etykietę i `epoch_ms`.
+- Zdarzenia, na których opiera się analiza: `task_start`, `task_end`, `task_abort`, `trial`, `phase`, `feedback`, `sound`.
+- Nowe kolumny dopisujemy **na końcu** `TRIALS_HEADER`.
+- Wszystkie ekrany mają to samo ciemne tło (`BACKGROUND`). Nowe zadanie nie powinno go zmieniać.
 
 ## Zasady pracy we dwóch
 
-- **Pracujemy na osobnych gałęziach** (`git checkout -b nazwa`), przed pracą `git pull`.
-- **`resources/database.db` zmienia się przy każdej zmianie w Settings**, a git nie umie łączyć zmian w tym pliku. Jeśli zmiany w bazie nie są potrzebne w commicie, cofamy je: `git checkout resources/database.db`. Warianty i protokoły dodajemy w kodzie (`VARIANTS`, `PROTOCOLS`), a nie ręcznie w bazie – wtedy nie ma konfliktów.
-- Po każdej zmianie testu przechodzimy go sami do końca i sprawdzamy, czy w `resources/trials.csv` są wiersze `task_start`, `trial` i `task_end` z sensownymi czasami.
-- Nazwy etapów bez przecinków (trafiają do CSV).
+- Każdy na swojej gałęzi, przed pracą `git pull`, małe zmiany scalane często.
+- Po każdej zmianie przechodzimy etap sami i sprawdzamy w `trials.csv`, czy są `task_start`, `trial` i `task_end` z sensownymi czasami.
+- Nazwy etapów i wariantów bez przecinków (trafiają do CSV).

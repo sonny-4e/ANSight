@@ -1,76 +1,137 @@
-from PyQt5 import QtCore
-from PyQt5.QtWidgets import QWidget, QPushButton, QComboBox, QLabel, QVBoxLayout, QHBoxLayout
+"""Ekran startowy: ankieta osoby badanej (jak w StressInduction) i dwa przyciski - Kalibracja i Test glowny.
 
-from src.model import configuration_settings
-from src.view import calibration_window
+Przebieg obu czesci jest zapisany w kodzie (src/model/study.py). Wyniki trafiaja do folderu osoby
+resources/wyniki/<kod>_<data>_<godzina>/ - kalibracja i test tej samej osoby do tego samego folderu.
+"""
+from PyQt5 import QtCore
+from PyQt5.QtWidgets import QWidget, QPushButton, QLabel, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, \
+    QSpinBox, QRadioButton, QButtonGroup, QMessageBox
+
+from src.model import results, study
+
+PART_NAMES = {study.CALIBRATION_NAME: "Kalibracja", study.MAIN_TEST_NAME: "Test główny"}
+
+STYLE = """
+QWidget#start { background-color: #323232; }
+QLabel, QRadioButton { color: #e6e6e6; font-family: Arial; font-size: 24px; background: transparent; }
+QLabel#title { font-size: 44px; font-weight: bold; }
+QLabel#subtitle { font-size: 26px; color: #b0b0b0; }
+QLabel#note { font-size: 20px; color: #b0b0b0; }
+QLabel#status { font-size: 20px; color: #b0b0b0; }
+QLineEdit, QSpinBox { font-family: Arial; font-size: 24px; padding: 6px 10px; min-width: 220px;
+                      background: #e6e6e6; color: #202020; border: 1px solid #6c8ebf; }
+QPushButton#part_btn { font-family: Arial; font-size: 30px; font-weight: bold; padding: 22px 30px; min-width: 300px;
+                       background: #e6e6e6; color: #202020; border: 2px solid #6c8ebf; border-radius: 6px; }
+QPushButton#part_btn:hover { background: #ffffff; }
+QPushButton#part_btn:disabled { background: #707070; color: #a0a0a0; }
+"""
+
+
+def radio_group(parent, names):
+    group = QButtonGroup(parent)
+    row = QHBoxLayout()
+    for i, name in enumerate(names):
+        button = QRadioButton(name)
+        group.addButton(button, i)
+        row.addWidget(button)
+    row.addStretch()
+    layout_widget = QWidget()
+    layout_widget.setLayout(row)
+    return group, layout_widget
 
 
 class WelcomePage(QWidget):
-    measurement_page = QtCore.pyqtSignal(str)
-    settings_page = QtCore.pyqtSignal(str)
+    start_part = QtCore.pyqtSignal(str, str, str)   # (czesc badania, folder wynikow, kod osoby)
 
     def __init__(self):
         super(WelcomePage, self).__init__()
+        self.setObjectName("start")
+        self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
+        self.setStyleSheet(STYLE)
 
-        self.configuration_settings = configuration_settings.ConfigurationSettings()
+        self.session_code = ""
+        self.session_folder = ""
+        self.done = {}
 
         layout = QVBoxLayout()
-
-        self.calibration_layout = QHBoxLayout()
-        layout.addLayout(self.calibration_layout)
-        self.calibration_layout.setAlignment(QtCore.Qt.AlignHCenter)
-
-        self.calibration_btn = QPushButton("Calibration")
-        self.calibration_btn.clicked.connect(self.calibration)
-        self.calibration_btn.setObjectName("welcome_btn")
-        self.calibration_layout.addWidget(self.calibration_btn)
-
-        self.form_layout = QHBoxLayout()
-        layout.addLayout(self.form_layout)
-        self.form_layout.setAlignment(QtCore.Qt.AlignHCenter)
-
-        self.configuration_label = QLabel("Configuration :")
-        self.configuration_label.setObjectName("configuration_label")
-        self.form_layout.addWidget(self.configuration_label)
-
-        self.configuration_dropdown_btn = QComboBox()
-        self.configuration_dropdown_btn.setObjectName("configuration_dropdown_btn")
-        self.form_layout.addWidget(self.configuration_dropdown_btn)
-
-        self.horizontal_layout = QHBoxLayout()
-        layout.addLayout(self.horizontal_layout)
-
-        self.switch_measurement_page_btn = QPushButton("Test")
-        self.switch_measurement_page_btn.clicked.connect(self.switch_measurement_page)
-        self.switch_measurement_page_btn.setObjectName("welcome_btn")
-        self.horizontal_layout.addWidget(self.switch_measurement_page_btn)
-
-        self.switch_settings_page_btn = QPushButton("Settings")
-        self.switch_settings_page_btn.clicked.connect(self.switch_settings_page)
-        self.switch_settings_page_btn.setObjectName("welcome_btn")
-        self.horizontal_layout.addWidget(self.switch_settings_page_btn)
-
+        layout.setAlignment(QtCore.Qt.AlignCenter)
+        layout.setSpacing(20)
         self.setLayout(layout)
 
-        self.calibration_window = calibration_window.CalibrationWindow()
+        title = QLabel("Witamy w badaniu ANSight")
+        title.setObjectName("title")
+        subtitle = QLabel("Wprowadź dane osoby badanej:")
+        subtitle.setObjectName("subtitle")
+        for label in (title, subtitle):
+            label.setAlignment(QtCore.Qt.AlignCenter)
+            layout.addWidget(label)
 
-    def calibration(self):
-        self.calibration_window.reset(True)
-        self.calibration_window.show()
-        self.calibration_window.start()
+        form = QFormLayout()
+        form.setHorizontalSpacing(30)
+        form.setVerticalSpacing(16)
+        self.code_edit = QLineEdit()
+        self.code_edit.setPlaceholderText("np. P01")
+        form.addRow("Identyfikator:", self.code_edit)
+        self.sex_group, sex_row = radio_group(self, ["Kobieta", "Mężczyzna", "Inna / wolę nie podawać"])
+        form.addRow("Płeć:", sex_row)
+        self.age_edit = QSpinBox()
+        self.age_edit.setRange(16, 99)
+        self.age_edit.setValue(25)
+        form.addRow("Wiek:", self.age_edit)
+        self.hand_group, hand_row = radio_group(self, ["Prawa", "Lewa", "Obie"])
+        form.addRow("Dominująca ręka:", hand_row)
+        form_widget = QWidget()
+        form_widget.setLayout(form)
+        layout.addWidget(form_widget, 0, QtCore.Qt.AlignHCenter)
 
-    def update_config_list(self):
-        self.configuration_dropdown_btn.clear()
-        if not self.configuration_settings.select_available_configurations():
-            self.switch_measurement_page_btn.setEnabled(False)
-            self.configuration_dropdown_btn.addItem('None')
-        else:
-            self.switch_measurement_page_btn.setEnabled(True)
-            for item in self.configuration_settings.select_available_configurations():
-                self.configuration_dropdown_btn.addItem(''.join(item[1]))
+        note = QLabel("Wpisujemy kod osoby (P01, P02…), nigdy imienia i nazwiska.")
+        note.setObjectName("note")
+        note.setAlignment(QtCore.Qt.AlignCenter)
+        layout.addWidget(note)
 
-    def switch_measurement_page(self):
-        self.measurement_page.emit(self.configuration_dropdown_btn.currentText())
+        buttons = QHBoxLayout()
+        buttons.setSpacing(60)
+        buttons.setAlignment(QtCore.Qt.AlignCenter)
+        self.calibration_btn = QPushButton(PART_NAMES[study.CALIBRATION_NAME])
+        self.calibration_btn.clicked.connect(lambda: self.request_start(study.CALIBRATION_NAME))
+        self.test_btn = QPushButton(PART_NAMES[study.MAIN_TEST_NAME])
+        self.test_btn.clicked.connect(lambda: self.request_start(study.MAIN_TEST_NAME))
+        for button in (self.calibration_btn, self.test_btn):
+            button.setObjectName("part_btn")
+            button.setMinimumWidth(400)
+            button.setCursor(QtCore.Qt.PointingHandCursor)
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
 
-    def switch_settings_page(self):
-        self.settings_page.emit(self.configuration_dropdown_btn.currentText())
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("status")
+        self.status_label.setAlignment(QtCore.Qt.AlignCenter)
+        layout.addWidget(self.status_label)
+
+    def survey(self):
+        sex = self.sex_group.checkedButton()
+        hand = self.hand_group.checkedButton()
+        return {"sex": sex.text() if sex else "", "age": self.age_edit.value(), "hand": hand.text() if hand else ""}
+
+    def request_start(self, part):
+        code = results.clean_code(self.code_edit.text())
+        if not code:
+            QMessageBox.warning(self, "Brak kodu", "Wpisz identyfikator osoby (np. P01).")
+            return
+        if code != self.session_code:
+            # nowa osoba -> nowy folder wynikow z ankieta
+            self.session_code = code
+            self.session_folder = results.create_session_folder(code, self.survey())
+            self.done = {}
+        elif part in self.done:
+            answer = QMessageBox.question(
+                self, "Powtórzyć?", "%s dla osoby %s była już uruchomiona. Uruchomić ponownie?"
+                % (PART_NAMES[part], code))
+            if answer != QMessageBox.Yes:
+                return
+        self.start_part.emit(part, self.session_folder, code)
+
+    def mark_done(self, part, aborted):
+        self.done[part] = "przerwana" if aborted else "wykonana"
+        parts = ", ".join("%s: %s" % (PART_NAMES[p], state) for p, state in self.done.items())
+        self.status_label.setText("Osoba %s  |  %s  |  wyniki: %s" % (self.session_code, parts, self.session_folder))

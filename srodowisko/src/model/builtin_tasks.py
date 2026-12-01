@@ -1,11 +1,10 @@
-"""Zadania wbudowane w program (bez plikow): relaks, N-back, podazanie wzrokiem, PASAT wzrokowy.
+"""Zadania wbudowane w program (bez plikow): relaks, N-back, podazanie wzrokiem, PASAT wzrokowy, Stroop.
 
-Zadanie wbudowane jest zapisywane w tabeli `tasks` jak zwykly plik, ale w kolumnie `path`
-ma adres w postaci  builtin:<rodzaj>?param=wartosc&...  np.  builtin:nback?n=2&isi=2500&fast_last=60
-Czas trwania etapu jest w kolumnie `end_time` (HH:MM:SS) i mozna go zmienic w Settings.
+Zadanie ma adres w postaci  builtin:<rodzaj>?param=wartosc&...  np.  builtin:nback?n=2&isi=2500
+(tylko parametry inne niz domyslne). Czas trwania jest osobno (HH:MM:SS).
 
-Zeby dodac nowy wariant: dopisz go do VARIANTS (pojawi sie w kreatorze etapow w Settings).
-Zeby dodac nowy protokol: dopisz go do PROTOCOLS (pojawi sie pod przyciskiem "Add protocol").
+Zeby dodac nowy wariant zadania: dopisz go do VARIANTS.
+Kolejnosc etapow kalibracji i testu glownego jest w src/model/study.py.
 """
 from urllib.parse import urlencode, parse_qsl
 
@@ -55,6 +54,9 @@ DEFAULTS = {
         "clock": 0,              # 1 = zegar odliczajacy w fazie presji (cale zadanie, gdy fast_last=0)
         "feedback": 0,           # 1 = komunikat "Blad!" po pomylce w fazie presji (j.w.)
         "sounds": 0,             # liczba dzwiekow rozpraszajacych w losowych chwilach
+        "fixation": 0,           # 1 = krzyzyk "+" na ekranie miedzy literami
+        "error_sound": 0,        # 1 = dzwiek przy pomylce w fazie presji
+        "score": 0,              # 1 = procent poprawnych widoczny na ekranie (na czerwono)
     },
     PURSUIT: {
         "pattern": "horizontal", # horizontal = lewo-prawo, circle = po okregu
@@ -77,6 +79,14 @@ DEFAULTS = {
         "feedback": 1,           # 1 = komunikat "Blad!" po pomylce
         "mid_message": 1,        # 1 = komunikat w polowie etapu, ze idzie slabo
         "tick_sound": 1,         # 1 = dzwiek tykania w trakcie testu
+        "mode": "color",         # color = nazwy kolorow (klawisze 1-4), number = dwie liczby (strzalki)
+        "limit_start": 0,        # [number] limit na odpowiedz na poczatku [ms], 0 = bez limitu
+        "limit_min": 700,        # [number] najkrotszy limit [ms]
+        "limit_step": 100,       # [number] o ile skraca sie limit [ms] ...
+        "step_every": 10,        # [number] ... co tyle prob
+        "gap": 400,              # [number] przerwa po odpowiedzi przed kolejna para liczb [ms]
+        "score": 0,              # 1 = procent poprawnych widoczny na ekranie (na czerwono)
+        "trial_timer": 1,        # 1 = odliczanie "Zostalo czasu" przy kazdej probie (gdy jest limit)
     },
 }
 
@@ -86,7 +96,32 @@ VARIANTS = [
      "params": {"isi": 2000, "show": 2000, "congruent": 0.0, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 1, "tick_sound": 1},
      "duration": "00:03:00"},
     {"name": "Test Stroopa - spokojny (bez presji)", "kind": STROOP,
-     "params": {"isi": 2500, "show": 2500, "congruent": 0.2, "clock": 0, "error_sound": 0, "feedback": 0, "mid_message": 0, "tick_sound": 0},
+     "params": {"isi": 2500, "show": 2500, "congruent": 0.2, "clock": 0, "error_sound": 0, "feedback": 0, "mid_message": 0, "tick_sound": 0,
+                "trial_timer": 0},
+     "duration": "00:03:00"},
+    # ---- test glowny (przebieg w src/model/study.py) ----
+    {"name": "Relaks - muzyka i obrazek (3 min)", "kind": REST,
+     "params": {"display": "image", "image": "resources/media/obrazki/relaks_obrazek.jpg",
+                "music": "resources/media/muzyka/muzyka_relaks.mp3"},
+     "duration": "00:03:00"},
+    {"name": "Relaks - dźwięki natury (4 min)", "kind": REST,
+     "params": {"display": "image", "image": "resources/media/obrazki/natura.jpg",
+                "music": "resources/media/muzyka/dzwieki_natury.mp3"},
+     "duration": "00:04:00"},
+    {"name": "N-back 1 łatwy (2 min, litera 0.5 s, krzyżyk 2 s)", "kind": NBACK,
+     "params": {"n": 1, "isi": 2500, "show": 500, "fixation": 1}, "duration": "00:02:00"},
+    {"name": "N-back 2 szybki z zegarem (3 min)", "kind": NBACK,
+     "params": {"n": 2, "isi": 1500, "show": 500, "fixation": 1, "clock": 1, "feedback": 1, "error_sound": 1,
+                "score": 1},
+     "duration": "00:03:00"},
+    {"name": "Liczby - bez limitu czasu (1 min)", "kind": STROOP,
+     "params": {"mode": "number", "limit_start": 0, "congruent": 0.5, "clock": 0, "error_sound": 0, "feedback": 0,
+                "mid_message": 0, "tick_sound": 0, "score": 1},
+     "duration": "00:01:00"},
+    {"name": "Liczby - malejący limit czasu (3 min)", "kind": STROOP,
+     "params": {"mode": "number", "limit_start": 1500, "limit_min": 700, "limit_step": 100, "step_every": 10,
+                "congruent": 0.3, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 0, "tick_sound": 0,
+                "score": 1},
      "duration": "00:03:00"},
     {"name": "Relaks - dźwięki natury (3 min)", "kind": REST,
      "params": {"display": "image", "image": "resources/calibration_resources/obrazki/relax_nature.jpg", "music": "resources/calibration_resources/muzyka/rzeka.mp3"},

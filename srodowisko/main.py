@@ -19,7 +19,6 @@ def main():
     controller = Controller()
     controller.main_window.show()
     app.exec()
-    controller.configuration_settings.close_connection()
     sys.exit(0)
 
 
