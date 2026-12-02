@@ -4,4 +4,10 @@ pandas
 matplotlib
 pyqtgraph
 PyQt5
-aidlab
+# biblioteka opaski Aidlab (w kodzie: import aidlab) - pakiet nazywa sie aidlabsdk, nie aidlab
+aidlabsdk==2.8.0
+# program do badania (srodowisko)
+pywin32
+pymediainfo
+# odczyt eksportu z okularow Tobii (.xlsx)
+openpyxl

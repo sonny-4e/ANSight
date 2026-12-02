@@ -28,10 +28,10 @@ Interpretacja parametrów i podstawy medyczne (autonomiczny układ nerwowy, HRV,
 ## Wymagania i instalacja
 
 ```
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Moduł `aidlab` jest potrzebny tylko do pomiaru z opaski. Analiza offline działa bez niego.
+Biblioteka opaski to pakiet **`aidlabsdk`** (w kodzie importowany jako `aidlab`). Pakiet o nazwie `aidlab` nie istnieje, więc `pip install aidlab` kończy się błędem. Biblioteka jest potrzebna tylko do pomiaru z opaski (Windows, włączony Bluetooth). Analiza offline działa bez niej.
 
 ## Uruchomienie
 
