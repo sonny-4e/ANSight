@@ -18,10 +18,9 @@ srodowisko/resources/**/*.mp4
 # wyniki badan (dane osob) - zapisuja sie przy kazdej sesji
 srodowisko/resources/measurements.csv
 srodowisko/resources/trials.csv
-# media do badania: filmy i muzyka tylko na wspolnym dysku (duze pliki, prawa autorskie)
-srodowisko/resources/media/filmy/*
-!srodowisko/resources/media/filmy/.gitkeep
-srodowisko/resources/media/muzyka/*
-!srodowisko/resources/media/muzyka/.gitkeep
+# media do badania (folder "Media" z Dysku Google): tylko na wspolnym dysku, nie w publicznym repo
+# (duze pliki, licencje Pexels/Pixabay) - w gicie zostaja tylko puste foldery i README
+srodowisko/resources/media/*/*
+!srodowisko/resources/media/*/.gitkeep
 # wyniki badan (dane osob) - folder na osobe, tylko lokalnie i na wspolnym dysku
 srodowisko/resources/wyniki/

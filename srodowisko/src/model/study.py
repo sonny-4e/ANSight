@@ -14,6 +14,13 @@ Kazdy etap to slownik:
   threshold  - (opcjonalnie) "minimalny wynik" w % - pokazywany przed zadaniem i w podsumowaniu
 
 Brakujacy film jest zastepowany kropka na ekranie przez ten sam czas (do testowania bez plikow).
+Film krotszy niz `duration` jest zapetlany, dluzszy - ucinany.
+
+Media (filmy, muzyka, obrazki, dzwieki) sa w resources/media/ - kopia folderu "Media" ze wspolnego
+Dysku Google (podfoldery filmy, muzyka, obrazki, dzwieki). Nie sa w gicie.
+Pliki z Dysku uzyte w badaniu: filmy relaks1-3 (kalibracja), relaks4-7 i relaks8-10 (test),
+relaks11 zapasowy; obrazki relax_nature.jpg, relax_nature2.jpg; muzyka rzeka.mp3 (kalibracja),
+pianino.mp3 i deszcz.mp3 (test); dzwieki Blad.wav i Zegar.wav.
 """
 from src.model import builtin_tasks
 
@@ -32,9 +39,9 @@ CALIBRATION = [
         "label": "relax",
         "points": RELAX_POINTS,
         "items": [
-            {"video": "resources/calibration_resources/filmy/relaks1.mp4", "duration": "00:01:00"},
-            {"video": "resources/calibration_resources/filmy/relaks2.mp4", "duration": "00:01:00"},
-            {"video": "resources/calibration_resources/filmy/relaks3.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks1.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks2.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks3.mp4", "duration": "00:01:00"},
         ],
     },
     {
@@ -94,7 +101,12 @@ MAIN_TEST = [
         "title": "Relaks – spokojne nagrania",
         "label": "relax",
         "points": RELAX_POINTS,
-        "items": [{"video": "resources/media/filmy/relaks_nagranie_1.mp4", "duration": "00:04:00"}],
+        "items": [
+            {"video": "resources/media/filmy/relaks4.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks5.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks6.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks7.mp4", "duration": "00:01:00"},
+        ],
     },
     {
         "title": "Liczby – część 1",
@@ -130,7 +142,11 @@ MAIN_TEST = [
         "title": "Relaks – spokojne nagrania",
         "label": "relax",
         "points": RELAX_POINTS,
-        "items": [{"video": "resources/media/filmy/relaks_nagranie_2.mp4", "duration": "00:03:00"}],
+        "items": [
+            {"video": "resources/media/filmy/relaks8.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks9.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks10.mp4", "duration": "00:01:00"},
+        ],
     },
     # TODO: Tekst + reklamy (ok. 10 min) - nowe zadanie, potrzebny tekst i grafiki reklam
 ]

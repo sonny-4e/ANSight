@@ -31,8 +31,8 @@ CONTEXT_FIELDS = ["part", "stage", "stage_name", "label"]
 
 SOUND_DISTRACTOR = "resources/calibration_resources/alarm_2.wav"
 SOUND_STARTLE = "resources/calibration_resources/alarm2sec.wav"
-SOUND_ERROR = "resources/calibration_resources/dzwieki/Blad.wav"
-SOUND_TICK = "resources/calibration_resources/dzwieki/Zegar.wav"
+SOUND_ERROR = "resources/media/dzwieki/Blad.wav"
+SOUND_TICK = "resources/media/dzwieki/Zegar.wav"
 
 # litery dla N-back (bez X - X jest celem w 0-back)
 LETTERS = "BCDFGHJKLMNPRSTVZ"
