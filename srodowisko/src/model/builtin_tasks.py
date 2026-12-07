@@ -1,4 +1,5 @@
-"""Zadania wbudowane w program (bez plikow): relaks, N-back, podazanie wzrokiem, PASAT wzrokowy, Stroop.
+"""Zadania wbudowane w program: relaks, N-back, podazanie wzrokiem, PASAT wzrokowy, Stroop (kolory i liczby),
+uciekajace kwadraty, tekst z reklamami.
 
 Zadanie ma adres w postaci  builtin:<rodzaj>?param=wartosc&...  np.  builtin:nback?n=2&isi=2500
 (tylko parametry inne niz domyslne). Czas trwania jest osobno (HH:MM:SS).
@@ -15,6 +16,8 @@ NBACK = "nback"
 PURSUIT = "pursuit"
 PASAT = "pasat"
 STROOP = "stroop"
+SQUARES = "squares"   # uciekajace kwadraty (mysz) - squares_task_widget.py
+READING = "reading"   # tekst z reklamami - reading_task_widget.py
 
 KIND_LABELS = {
     REST: "Relaks / przerwa",
@@ -22,6 +25,8 @@ KIND_LABELS = {
     PURSUIT: "Podążanie wzrokiem za kropką",
     PASAT: "PASAT wzrokowy (dodawanie cyfr)",
     STROOP: "Test Stroopa (kolory)",
+    SQUARES: "Uciekające kwadraty (myszka)",
+    READING: "Tekst z reklamami",
 }
 
 # relaks i podazanie wzrokiem to etapy "relax", zadania to "stress"
@@ -31,6 +36,8 @@ KIND_TYPE = {
     NBACK: "stress",
     PASAT: "stress",
     STROOP: "stress",
+    SQUARES: "stress",
+    READING: "stress",
 }
 
 # Wszystkie parametry kazdego rodzaju z wartosciami domyslnymi (czasy w ms, chyba ze napisano inaczej)
@@ -88,6 +95,33 @@ DEFAULTS = {
         "score": 0,              # 1 = procent poprawnych widoczny na ekranie (na czerwono)
         "trial_timer": 1,        # 1 = odliczanie "Zostalo czasu" przy kazdej probie (gdy jest limit)
     },
+    SQUARES: {
+        "size_start": 140,       # bok kwadratu na poczatku [px] ...
+        "size_min": 40,          # ... najmniejszy [px]
+        "size_step": 10,         # ... o ile maleje [px] co `step_every` prob
+        "visible_start": 1200,   # jak dlugo kwadrat jest widoczny na poczatku [ms] (czas na klikniecie) ...
+        "visible_min": 600,      # ... najkrocej [ms]
+        "visible_step": 100,     # ... o ile krocej [ms] co `step_every` prob
+        "step_every": 10,        # co ile prob kwadrat jest mniejszy i szybszy
+        "gap": 300,              # przerwa miedzy kwadratami [ms]
+        "flee": 0,               # 1 = kwadrat UCIEKA przed kursorem (odskakuje, gdy kursor sie zbliza)
+        "flee_radius": 150,      # [flee] odleglosc kursora od srodka kwadratu, przy ktorej odskakuje [px]
+        "flee_max": 2,           # [flee] ile razy najwyzej odskoczy w jednej probie (potem da sie trafic)
+        "error_sound": 1,        # 1 = dzwiek przy pudle lub braku klikniecia
+        "feedback": 1,           # 1 = komunikat "Pudło!" / "Za wolno!"
+        "score": 1,              # 1 = procent trafien widoczny na ekranie (na czerwono)
+        "trial_timer": 1,        # 1 = odliczanie "Zostalo czasu" przy kazdym kwadracie
+    },
+    READING: {
+        "text": "resources/teksty/tekst.txt",       # tekst do czytania (akapity oddzielone pusta linia)
+        "ads": "resources/teksty/reklamy.txt",      # reklamy: oddzielone pusta linia, 1. linia = naglowek
+        "page_chars": 0,         # ile znakow najwyzej na stronie; 0 = automatycznie wedlug wielkosci ekranu
+        "font": 30,              # wielkosc liter tekstu [px]
+        "ad_min": 40,            # pierwsza i kolejne reklamy pojawiaja sie co ad_min ... [s]
+        "ad_max": 70,            # ... do ad_max sekund (losowo)
+        "close_delay": 3000,     # przycisk X do zamkniecia reklamy pojawia sie po close_delay ...
+        "close_delay_max": 4000, # ... do close_delay_max ms (losowo)
+    },
 }
 
 # Gotowe warianty etapow (do wyboru w kreatorze w Settings)
@@ -108,8 +142,8 @@ VARIANTS = [
      "params": {"display": "image", "image": "resources/media/obrazki/relax_nature.jpg",
                 "music": "resources/media/muzyka/deszcz.mp3"},
      "duration": "00:04:00"},
-    {"name": "N-back 1 łatwy (2 min, litera 0.5 s, krzyżyk 2 s)", "kind": NBACK,
-     "params": {"n": 1, "isi": 2500, "show": 500, "fixation": 1}, "duration": "00:02:00"},
+    {"name": "N-back 2 łatwy (2 min, litera 0.5 s, krzyżyk 2 s)", "kind": NBACK,
+     "params": {"n": 2, "isi": 2500, "show": 500, "fixation": 1}, "duration": "00:02:00"},
     {"name": "N-back 2 szybki z zegarem (3 min)", "kind": NBACK,
      "params": {"n": 2, "isi": 1500, "show": 500, "fixation": 1, "clock": 1, "feedback": 1, "error_sound": 1,
                 "score": 1},
@@ -123,6 +157,8 @@ VARIANTS = [
                 "congruent": 0.3, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 0, "tick_sound": 0,
                 "score": 1},
      "duration": "00:03:00"},
+    {"name": "Uciekające kwadraty (3 min)", "kind": SQUARES, "params": {}, "duration": "00:03:00"},
+    {"name": "Tekst z reklamami (10 min)", "kind": READING, "params": {}, "duration": "00:10:00"},
     {"name": "Relaks - dźwięki natury (3 min)", "kind": REST,
      "params": {"display": "image", "image": "resources/media/obrazki/relax_nature.jpg", "music": "resources/media/muzyka/rzeka.mp3"},
      "duration": "00:03:00"},

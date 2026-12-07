@@ -79,11 +79,12 @@ MAIN_TEST = [
         "label": "load",
         "points": [
             "Na środku ekranu będą pojawiać się litery, a między nimi krzyżyk.",
-            "Naciśnij SPACJĘ, gdy litera jest taka sama jak litera bezpośrednio przed nią.",
+            "Naciśnij SPACJĘ, gdy litera jest taka sama jak litera sprzed DWÓCH liter.",
+            "Przykład: B – K – B  →  przy drugim B naciśnij SPACJĘ.",
             "W pozostałych przypadkach nic nie naciskaj.",
-            "Nie ma limitu czasu – pracuj spokojnie.",
+            "Nie ma presji czasu – pracuj spokojnie.",
         ],
-        "items": ["N-back 1 łatwy (2 min, litera 0.5 s, krzyżyk 2 s)"],
+        "items": ["N-back 2 łatwy (2 min, litera 0.5 s, krzyżyk 2 s)"],
     },
     {
         "title": "Litery – wersja szybka",
@@ -137,7 +138,18 @@ MAIN_TEST = [
         "points": RELAX_POINTS,
         "items": ["Relaks - dźwięki natury (4 min)"],
     },
-    # TODO: Uciekajace i zmniejszajace sie kwadraty (3 min) - nowe zadanie z mysza
+    {
+        "title": "Kwadraty",
+        "label": "stress",
+        "points": [
+            "Na ekranie będą pojawiać się kwadraty w różnych miejscach.",
+            "Kliknij myszką każdy kwadrat, zanim zniknie.",
+            "Kwadraty będą coraz mniejsze i będą znikać coraz szybciej.",
+            "Pudło albo brak kliknięcia będzie sygnalizowane dźwiękiem.",
+        ],
+        "threshold": 90,
+        "items": ["Uciekające kwadraty (3 min)"],
+    },
     {
         "title": "Relaks – spokojne nagrania",
         "label": "relax",
@@ -148,7 +160,17 @@ MAIN_TEST = [
             {"video": "resources/media/filmy/relaks10.mp4", "duration": "00:01:00"},
         ],
     },
-    # TODO: Tekst + reklamy (ok. 10 min) - nowe zadanie, potrzebny tekst i grafiki reklam
+    {
+        "title": "Czytanie tekstu",
+        "label": "stress",
+        "points": [
+            "Przeczytaj uważnie opowiadanie – strona po stronie.",
+            "Następna strona: STRZAŁKA W PRAWO, poprzednia: STRZAŁKA W LEWO.",
+            "Czytanie będą przerywać reklamy. Zamknij reklamę, klikając ✕ w jej rogu.",
+            "Czytaj w swoim tempie i w ciszy.",
+        ],
+        "items": ["Tekst z reklamami (10 min)"],
+    },
 ]
 
 STUDIES = {CALIBRATION_NAME: CALIBRATION, MAIN_TEST_NAME: MAIN_TEST}

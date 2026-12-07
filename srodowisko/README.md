@@ -55,8 +55,12 @@ srodowisko/
         ├── session_window.py      prowadzi etapy: ekran etapu, zadania, podsumowanie, wyjaśnienie
         └── measurement_page_components/
             ├── builtin_task_widget.py   WYKONANIE zadań (relaks, N-back, Stroop, PASAT, kropka), zapis trials.csv
+            ├── squares_task_widget.py   uciekające kwadraty (mysz) – dziedziczy po BuiltinTaskWidget
+            ├── reading_task_widget.py   tekst z reklamami – dziedziczy po BuiltinTaskWidget
             └── video_widget.py          filmy
 ```
+
+Treści zadania z tekstem są w `resources/teksty/`: `tekst.txt` (akapity oddzielone pustą linią) i `reklamy.txt` (reklamy oddzielone pustą linią, pierwsza linia to nagłówek). Na razie są przykładowe. Podmienia się je bez zmian w kodzie.
 
 Nieużywane pliki ze starej wersji: `settings_page.py`, `measurement_page.py`, `calibration_window.py`, `configuration_settings.py`, `database.db` i `settings_page_components`. Można je usunąć.
 
@@ -105,6 +109,12 @@ Wszystkie parametry z opisami są w słowniku `DEFAULTS`. Najważniejsze:
 | Stroop | `isi` | `color`: czas na odpowiedź |
 | Stroop | `limit_start`, `limit_min`, `limit_step`, `step_every` | `number`: limit na odpowiedź, który skraca się co `step_every` prób (0 = bez limitu) |
 | Stroop | `mid_message`, `tick_sound`, `trial_timer`, `score` | fałszywy ranking w połowie, tykanie, „Zostało czasu”, procent poprawnych |
+| Kwadraty | `size_start`, `size_min`, `size_step` | bok kwadratu na początku, najmniejszy i o ile maleje [px] |
+| Kwadraty | `visible_start`, `visible_min`, `visible_step`, `step_every` | czas na kliknięcie [ms], który skraca się co `step_every` prób |
+| Kwadraty | `flee`, `flee_radius`, `flee_max` | `flee=1` – kwadrat odskakuje przed kursorem (gdy ten zbliży się na `flee_radius` px), najwyżej `flee_max` razy w próbie |
+| Tekst z reklamami | `text`, `ads` | ścieżki do plików z tekstem i reklamami |
+| Tekst z reklamami | `ad_min`, `ad_max`, `close_delay`, `close_delay_max` | reklama co `ad_min`–`ad_max` s; przycisk ✕ pojawia się po `close_delay`–`close_delay_max` ms (domyślnie 3–4 s) |
+| Tekst z reklamami | `page_chars`, `font` | znaków na stronę (0 = według wielkości ekranu), wielkość liter |
 
 Uwaga: w Stroopie z fałszywym rankingiem (kalibracja) `score` musi zostać `0`. Prawdziwy procent na ekranie kłóciłby się z rankingiem.
 
@@ -113,7 +123,11 @@ Uwaga: w Stroopie z fałszywym rankingiem (kalibracja) `score` musi zostać `0`.
 1. `builtin_tasks.py` → `DEFAULTS[...]`: dopisać parametr z wartością domyślną. Typ wartości domyślnej (int, float, tekst) decyduje o typie.
 2. `builtin_task_widget.py`: użyć `self.params["nazwa"]` tam, gdzie zadanie działa.
 
-### 3. Zupełnie nowe zadanie (np. uciekające kwadraty, tekst z reklamami)
+### 3. Zupełnie nowe zadanie
+
+Najprościej zrobić je jako **osobną klasę dziedziczącą po `BuiltinTaskWidget`**, tak jak `squares_task_widget.py` i `reading_task_widget.py`. Dostaje wtedy za darmo timery, pasek u góry, zapis do `trials.csv` i koniec etapu, a nadpisuje tylko `begin()`, `next_trial()`, `close_trial()`, obsługę klawiszy lub myszy, `score_percent()` i `summary()`. Nową klasę trzeba dopisać w `session_window.py` do słownika `task_widgets` (rodzaj zadania → okno). Tak nie zmienia się pliku z zadaniami innych osób.
+
+Druga droga, czyli dopisanie zadania wprost do `builtin_task_widget.py`:
 
 **`src/model/builtin_tasks.py`**
 1. Stała z nazwą rodzaju, np. `SQUARES = "squares"`.
@@ -131,7 +145,7 @@ Uwaga: w Stroopie z fałszywym rankingiem (kalibracja) `score` musi zostać `0`.
 **`src/model/study.py`**
 10. Etap z instrukcją, który używa nowego wariantu.
 
-Wzorem może być Stroop z liczbami (`number_trial()`): ma własne tempo, limit czasu i przerwę po odpowiedzi.
+Wzorem mogą być kwadraty (`squares_task_widget.py`: mysz, limit czasu, przerwa po kliknięciu) albo Stroop z liczbami (`number_trial()`).
 
 ## Zapis danych – czego nie psuć
 

@@ -187,6 +187,19 @@ class BuiltinTaskWidget(QWidget):
         self.legend_label.hide()
         layout.addWidget(self.legend_label)
 
+        # STALY UKLAD EKRANU: elementy maja stala wysokosc i zachowuja miejsce, gdy sa ukryte.
+        # Bez tego kazda zmiana bodzca (para liczb -> pusto -> "Blad!" -> litera -> krzyzyk) zmieniala
+        # wysokosc etykiet, wyposrodkowany uklad przesuwal sie i ekran "skakal" gora-dol.
+        self.clock_label.setFixedHeight(56)
+        self.warning_label.setFixedHeight(40)
+        self.stimulus_label.setMinimumHeight(300)   # min. (a nie stala): obrazek w relaksie moze byc wiekszy
+        self.answer_label.setFixedHeight(70)
+        self.legend_label.setFixedHeight(56)
+        for widget in (self.hud, self.clock_label, self.warning_label, self.answer_label, self.legend_label):
+            policy = widget.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            widget.setSizePolicy(policy)
+
         # kropka do podazania wzrokiem - poza ukladem, przesuwana recznie
         self.pursuit_dot = QLabel(self)
         self.pursuit_dot.hide()
@@ -590,10 +603,10 @@ class BuiltinTaskWidget(QWidget):
         self.step_timer.start(isi)
 
     def hide_stimulus(self):
-        """Koniec pokazywania bodzca: pusty ekran albo krzyzyk (N-back z fixation=1)."""
+        """Koniec pokazywania bodzca: pusty ekran albo krzyzyk "×" (N-back z fixation=1)."""
         if self.kind == builtin_tasks.NBACK and self.params.get("fixation"):
             self.stimulus_label.setStyleSheet("font-size: 90px; font-weight: bold;")
-            self.stimulus_label.setText("+")
+            self.stimulus_label.setText("×")
         else:
             self.stimulus_label.setText("")
 

@@ -19,6 +19,8 @@ from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
 from src.model import builtin_tasks, results, study
 from src.view.measurement_page_components.builtin_task_widget import BuiltinTaskWidget, BACKGROUND, FOREGROUND
 from src.view.measurement_page_components.video_widget import VideoWidget
+from src.view.measurement_page_components.squares_task_widget import SquaresTaskWidget
+from src.view.measurement_page_components.reading_task_widget import ReadingTaskWidget
 
 GOOD = "#5cd65c"
 BAD = "#ff5252"
@@ -90,8 +92,13 @@ class SessionWindow(QWidget):
             layout.addWidget(label)
         layout.addStretch(1)
 
+        # okna zadan: wspolne (relaks, N-back, Stroop, ...) i osobne dla kwadratow oraz tekstu z reklamami
         self.builtin = BuiltinTaskWidget()
-        self.builtin.task_ended.connect(self.item_ended)
+        self.squares = SquaresTaskWidget()
+        self.reading = ReadingTaskWidget()
+        self.task_widgets = {builtin_tasks.SQUARES: self.squares, builtin_tasks.READING: self.reading}
+        for widget in (self.builtin, self.squares, self.reading):
+            widget.task_ended.connect(self.item_ended)
         self.video = VideoWidget()
         self.video.task_ended.connect(self.item_ended)
         self.video.hide()
@@ -124,7 +131,8 @@ class SessionWindow(QWidget):
         self.show_intro()
 
     def close_session(self, aborted):
-        self.builtin.stop()
+        for widget in (self.builtin, self.squares, self.reading):
+            widget.stop()
         self.video.stop()
         self.video.hide()
         self.state = "idle"
@@ -228,14 +236,15 @@ class SessionWindow(QWidget):
             self.stage_note += "brak pliku %s; " % item["video"]
             task = [task[0], task[1] + " (brak filmu)", "relax",
                     builtin_tasks.make_path(builtin_tasks.REST, {"display": "dot"}), "00:00:00", task[5]]
-        self.builtin.start(task, context)
+        kind = builtin_tasks.parse_path(task[3])[0]
+        self.task_widgets.get(kind, self.builtin).start(task, context)
 
     def item_ended(self, summary):
-        if self.sender() is self.builtin:
-            if self.builtin.last_score is not None:
-                self.stage_scores.append(self.builtin.last_score)
-        else:
+        sender = self.sender()
+        if sender is self.video:
             self.video.hide()
+        elif getattr(sender, "last_score", None) is not None:
+            self.stage_scores.append(sender.last_score)
         if summary and str(summary[0]).startswith("aborted"):
             self.stage_aborted = True
         # kolejny krok po powrocie z sygnalu (bez zagniezdzania startu zadania w jego zakonczeniu)
