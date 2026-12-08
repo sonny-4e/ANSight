@@ -44,6 +44,32 @@ def get_recording_summary(df):
         "Czas trwania nagrania (ms)": recording_duration
     }
 
+def get_recording_start_epoch_ms(df):
+    if "Recording date UTC" not in df.columns or "Recording start time UTC" not in df.columns:
+        print("Blad: Brak kolumn UTC w pliku Tobii")
+        return None
+
+    recording_date = df["Recording date UTC"].dropna().iloc[0]
+    recording_time = df["Recording start time UTC"].dropna().iloc[0]
+
+    # errors="coerce" zmienia tekst w NaN
+    recording_date = pd.to_datetime(recording_date, dayfirst=True, errors="coerce")
+
+    if pd.isna(recording_date):
+        print("Blad: Nieprawidlowa data rozpoczecia nagrania UTC")
+        return None
+
+    # errors="coerce" zmienia tekst w NaN
+    recording_start = pd.to_datetime(f"{recording_date.strftime('%Y-%m-%d')} {recording_time}", errors="coerce")
+
+    if pd.isna(recording_start):
+        print("Blad: Nieprawidlowa godzina rozpoczecia nagrania UTC")
+        return None
+
+    recording_start = recording_start.tz_localize("UTC")
+
+    return int(recording_start.value // 1_000_000)
+
 def get_time_summary(df):
     # errors="coerce" zmienia tekst w NaN, a dropna() usuwa wszystkie NaN'y
     recording_timestamps = pd.to_numeric(df["Recording timestamp"], errors="coerce").dropna()
@@ -73,6 +99,27 @@ def get_time_summary(df):
 
 def get_eye_data_summary(df):
     total = len(df)
+
+    # Zabezpieczenie dla etapu, w ktorym nie znaleziono zadnych probek (gdyby ktos szybko go skonczyl przez Esc)
+    if total == 0:
+        return {
+            "Srednia srednica lewej zrenicy (mm)": None,
+            "Srednia srednica prawej zrenicy (mm)": None,
+            "Brakujace pomiary lewego oka": 0,
+            "Brakujace pomiary prawego oka": 0,
+            "Brakujace pomiary lewego oka (%)": None,
+            "Brakujace pomiary prawego oka (%)": None,
+            "Prawidlowe pomiary lewego oka": 0,
+            "Nieprawidlowe pomiary lewego oka": 0,
+            "Prawidlowe pomiary prawego oka": 0,
+            "Nieprawidlowe pomiary prawego oka": 0,
+            "Poprawne pomiary lewego oka (%)": None,
+            "Poprawne pomiary prawego oka (%)": None,
+            "Brakujace punkty spojrzenia": 0,
+            "Brakujace punkty spojrzenia (%)": None,
+            "Kompletne punkty spojrzenia": 0,
+            "Kompletne punkty spojrzenia (%)": None
+        }
 
     left_pupil_diameter = df["Pupil diameter left"]
     right_pupil_diameter = df["Pupil diameter right"]
@@ -120,7 +167,125 @@ def get_eye_data_summary(df):
         "Kompletne punkty spojrzenia (%)": gaze_complete_percentage
     }
 
-def save_results(eye_data, summary, path):
+def load_stages(path):
+    stages = pd.read_csv(path, sep=",", encoding="utf-8-sig")
+
+    columns = ["start_epoch_ms", "end_epoch_ms"]
+
+    missing_columns = []
+
+    for column in columns:
+        if column not in stages.columns:
+            missing_columns.append(column)
+
+    if missing_columns:
+        print(f"Blad: Brakujace kolumny w pliku etapow: {missing_columns}")
+        return None
+
+    if stages.empty:
+        print("Blad: Plik etapow nie zawiera danych")
+        return None
+
+    for column in columns:
+        stages[column] = pd.to_numeric(stages[column], errors="coerce")
+
+    if stages[columns].isna().any().any():
+        print("Blad: Nieprawidlowe timestampy w pliku etapow")
+        return None
+
+    if (stages["end_epoch_ms"] <= stages["start_epoch_ms"]).any():
+        print("Blad: Koniec etapu musi byc pozniejszy od jego poczatku")
+        return None
+
+    return stages
+
+def get_stage_sheet_name(stage, index):
+    stage_name = stage["stage_name"]
+
+    if pd.isna(stage_name):
+        stage_name = "Etap"
+
+    sheet_name = f"Etap {index} - {stage_name}"
+
+    # Excel zabrania uzywania tych znakow w nazwach arkuszy
+    for character in ['\\', '/', '*', '?', '[', ']', ':']:
+        sheet_name = sheet_name.replace(character, "-")
+
+    # Nazwa arkusza moze miec maksymalnie 31 znakow
+    return sheet_name[:31]
+
+def split_eye_data_by_stages(eye_data, stages, recording_start_epoch_ms):
+    recording_timestamps = pd.to_numeric(eye_data["Recording timestamp"], errors="coerce")
+
+    stage_results = []
+
+    for index, (_, stage) in enumerate(stages.iterrows(), start=1):
+        start_epoch_ms = int(stage["start_epoch_ms"])
+        end_epoch_ms = int(stage["end_epoch_ms"])
+
+        # Przeliczamy czas rozpoczecia i zakonczenia etapu na czas wzgledny Tobii
+        start_recording_ms = start_epoch_ms - recording_start_epoch_ms
+        end_recording_ms = end_epoch_ms - recording_start_epoch_ms
+
+        # Wybieramy probki znajdujace sie w przedziale [start, end)
+        mask = ((recording_timestamps >= start_recording_ms) & (recording_timestamps < end_recording_ms))
+
+        stage_data = eye_data.loc[mask].copy()
+        stage_data = stage_data.sort_values("Recording timestamp").reset_index(drop=True)
+
+        # Przygotowujemy podstawowe informacje o etapie
+        stage_summary = {
+            "Czesc": stage.get("part"),
+            "Numer etapu": stage.get("stage"),
+            "Nazwa etapu": stage.get("stage_name"),
+            "Typ etapu": stage.get("label"),
+            "Wynik (%)": stage.get("score_pct"),
+            "Prog (%)": stage.get("threshold_pct"),
+            "Przerwano": stage.get("aborted"),
+            "Notatka": stage.get("note"),
+            "Poczatek etapu (ms od startu Tobii)": start_recording_ms,
+            "Koniec etapu (ms od startu Tobii)": end_recording_ms,
+            "Liczba probek": len(stage_data)
+        }
+
+        # Obliczamy statystyki czasowe etapu
+        time_summary = get_time_summary(stage_data)
+
+        # Jezeli etap zawiera mniej niz dwie probki, nie mozemy obliczyc czestotliwosci
+        if time_summary is None:
+            # errors="coerce" zmienia tekst w NaN, a dropna() usuwa wszystkie NaN'y
+            timestamps = pd.to_numeric(stage_data["Recording timestamp"], errors="coerce").dropna()
+
+            if timestamps.empty:
+                first_sample = None
+                last_sample = None
+            else:
+                first_sample = timestamps.iloc[0]
+                last_sample = timestamps.iloc[-1]
+
+            time_summary = {
+                "Pierwsza probka (ms)": first_sample,
+                "Ostatnia probka (ms)": last_sample,
+                "Mediana odstepu (ms)": None,
+                "Czestotliwosc probkowania (Hz)": None
+            }
+
+        stage_summary.update(time_summary)
+        stage_summary.update(get_eye_data_summary(stage_data))
+
+        sheet_name = get_stage_sheet_name(stage, index)
+
+        stage_results.append({
+            "sheet_name": sheet_name,
+            "data": stage_data,
+            "summary": stage_summary
+        })
+
+        print(f"Etap {index}: {stage.get('stage_name')} - znaleziono {len(stage_data)} probek")
+
+    return stage_results
+
+def save_results(eye_data, summary, path, stage_results=None):
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         summary_df = pd.DataFrame(list(summary.items()), columns=["Parametr", "Wartosc"])
 
@@ -145,11 +310,44 @@ def save_results(eye_data, summary, path):
 
         worksheet.freeze_panes = "A2"
 
+        # Zapisywanie podsumowania i danych poszczegolnych etapow
+        if stage_results is not None:
+            stage_summary = pd.DataFrame([result["summary"] for result in stage_results])
+
+            stage_summary.to_excel(writer, sheet_name="Podsumowanie etapow", index=False)
+
+            worksheet = writer.sheets["Podsumowanie etapow"]
+
+            worksheet.auto_filter.ref = worksheet.dimensions
+
+            for column in worksheet.columns:
+                max_length = max(len(str(cell.value or "")) for cell in column)
+                worksheet.column_dimensions[column[0].column_letter].width = max_length
+
+            worksheet.freeze_panes = "A2"
+
+            # Zapisujemy dane kazdego etapu w osobnym arkuszu
+            for result in stage_results:
+                stage_data = result["data"]
+                sheet_name = result["sheet_name"]
+
+                stage_data.to_excel(writer, sheet_name=sheet_name, index=False)
+
+                worksheet = writer.sheets[sheet_name]
+
+                worksheet.auto_filter.ref = worksheet.dimensions
+
+                for column in worksheet.columns:
+                    max_length = max(len(str(cell.value or "")) for cell in column)
+                    worksheet.column_dimensions[column[0].column_letter].width = max_length
+
+                worksheet.freeze_panes = "A2"
+
     print(f"Wyniki zostaly zapisane w pliku: {path}")
 
 def main():
-    if len(sys.argv) < 2:
-        print("Uzycie: python glasses.py sciezka/do/pliku/z/rozszerzeniem")
+    if len(sys.argv) < 2 or len(sys.argv) > 3:
+        print("Uzycie: python glasses.py sciezka/do/pliku/z/rozszerzeniem [sciezka/do/pliku/etapow.csv]")
         return 1
 
     df = load_file(sys.argv[1])
@@ -177,8 +375,27 @@ def main():
     summary.update(time_summary)
     summary.update(get_eye_data_summary(eye_data))
 
+    # Jezeli podano drugi argument, dzielimy dane na etapy
+    stage_results = None
+
+    if len(sys.argv) == 3:
+        stages = load_stages(sys.argv[2])
+
+        if stages is None:
+            return 1
+
+        recording_start_epoch_ms = get_recording_start_epoch_ms(df)
+
+        if recording_start_epoch_ms is None:
+            return 1
+
+        stage_results = split_eye_data_by_stages(eye_data, stages, recording_start_epoch_ms)
+
+        if all(result["data"].empty for result in stage_results):
+            print("Ostrzezenie: Zaden etap nie zawiera probek. Sprawdz, czy oba pliki dotycza tego samego nagrania.")
+
     path = sys.argv[1].rsplit(".", 1)[0] + "_analysis.xlsx"
-    save_results(eye_data, summary, path)
+    save_results(eye_data, summary, path, stage_results)
 
     return 0
 
