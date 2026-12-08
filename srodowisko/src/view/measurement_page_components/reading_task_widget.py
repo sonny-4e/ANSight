@@ -6,25 +6,32 @@ Reklame trzeba zamknac, klikajac X w jej rogu; przycisk pojawia sie dopiero po `
 (losowo, domyslnie 3-4 s; zapisany w isi_ms zdarzenia ad_show).
 Dopoki reklama jest otwarta, nie da sie zmienic strony.
 
-Tresci sa w plikach tekstowych (parametry `text` i `ads` w builtin_tasks.py), domyslnie
-resources/teksty/tekst.txt i resources/teksty/reklamy.txt - mozna je podmienic bez zmian w kodzie:
-  - tekst: akapity oddzielone pusta linia,
-  - reklamy: kazda reklama oddzielona pusta linia, pierwsza linia = naglowek, reszta = tresc.
+Tresci (parametry w builtin_tasks.py) mozna podmienic bez zmian w kodzie:
+  - `text` (resources/teksty/tekst.txt): akapity oddzielone pusta linia,
+  - `ads` (resources/teksty/reklamy.txt): reklamy oddzielone pusta linia, 1. linia = naglowek, reszta = tresc.
+
+Strony: tekst jest dzielony tak, zeby kazda strona NAPRAWDE miescila sie w oknie - wysokosc jest mierzona
+(QTextDocument z ta sama czcionka i szerokoscia), a nie szacowana z liczby znakow.
 
 Zapis do trials.csv: page (numer strony i czas), text_end (doczytal do konca), ad_show, ad_close
 (rt_ms = ile trwalo zamkniecie reklamy), ad_blocked_key (proba zmiany strony przy otwartej reklamie).
 """
 import html
+import math
 import os
 import random
+import re
 
 from PyQt5 import QtCore
-from PyQt5.QtWidgets import QLabel, QFrame, QVBoxLayout, QHBoxLayout, QPushButton, QApplication
+from PyQt5.QtGui import QFont, QTextDocument
+from PyQt5.QtWidgets import QLabel, QFrame, QVBoxLayout, QHBoxLayout, QPushButton
 
 from src.view.measurement_page_components.builtin_task_widget import BuiltinTaskWidget
 
 NEXT_KEYS = (QtCore.Qt.Key_Right, QtCore.Qt.Key_Space, QtCore.Qt.Key_PageDown)
 PREV_KEYS = (QtCore.Qt.Key_Left, QtCore.Qt.Key_PageUp)
+TEXT_FONT = "Georgia"
+PAGE_RESERVE = 170      # [px] miejsce na numer strony i marginesy nad/pod tekstem
 
 AD_STYLE = """
 QFrame#ad { background-color: #4a4038; border: 3px solid #ff9f43; border-radius: 10px; }
@@ -47,7 +54,7 @@ def read_blocks(path):
 
 
 def make_pages(paragraphs, page_chars):
-    """Akapity -> strony do `page_chars` znakow (akapit nie jest dzielony miedzy strony)."""
+    """Stary podzial wedlug liczby znakow (gdy page_chars > 0). Domyslnie strony sa mierzone - paginate()."""
     pages, current, size = [], [], 0
     for paragraph in paragraphs:
         title_only = len(current) == 1 and len(current[0]) < 80   # tytul zostaje z pierwszym akapitem
@@ -61,28 +68,44 @@ def make_pages(paragraphs, page_chars):
     return pages
 
 
+def page_html(paragraphs, first_page):
+    """HTML jednej strony - ten sam do wyswietlenia i do mierzenia wysokosci."""
+    out = []
+    for i, paragraph in enumerate(paragraphs):
+        text = html.escape(paragraph).replace("\n", " ")
+        if first_page and i == 0 and len(paragraph) < 80:
+            text = "<b>%s</b>" % text   # tytul opowiadania
+        out.append("<p style='margin-bottom:18px; line-height:140%%'>%s</p>" % text)
+    return "".join(out)
+
+
 class ReadingTaskWidget(BuiltinTaskWidget):
     def __init__(self):
         super(ReadingTaskWidget, self).__init__()
-        layout = self.layout()
+        # to zadanie nie uzywa paska, zegara ani komunikatow - nie rezerwujemy na nie miejsca
+        for widget in (self.hud, self.clock_label, self.warning_label, self.answer_label, self.legend_label):
+            policy = widget.sizePolicy()
+            policy.setRetainSizeWhenHidden(False)
+            widget.setSizePolicy(policy)
+
         self.text_label = QLabel("")
         self.text_label.setWordWrap(True)
         self.text_label.setTextFormat(QtCore.Qt.RichText)
         self.text_label.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
         self.text_label.hide()
-        layout.addWidget(self.text_label, 0, QtCore.Qt.AlignHCenter)
+        self.insert_content(self.text_label, QtCore.Qt.AlignHCenter)
         self.page_label = QLabel("")
         self.page_label.setAlignment(QtCore.Qt.AlignCenter)
         self.page_label.setStyleSheet("font-family: Arial; font-size: 20px; color: #9a9a9a; margin-top: 16px;")
         self.page_label.hide()
-        layout.addWidget(self.page_label)
+        self.insert_content(self.page_label)
 
         # reklama: ramka na srodku ekranu, nad tekstem
         self.ad = QFrame(self)
         self.ad.setObjectName("ad")
         self.ad.setStyleSheet(AD_STYLE)
         ad_layout = QVBoxLayout()
-        ad_layout.setContentsMargins(36, 20, 20, 36)
+        ad_layout.setContentsMargins(24, 16, 16, 24)
         self.ad.setLayout(ad_layout)
         top_row = QHBoxLayout()
         tag = QLabel("REKLAMA")
@@ -94,6 +117,10 @@ class ReadingTaskWidget(BuiltinTaskWidget):
         self.close_btn.setCursor(QtCore.Qt.PointingHandCursor)
         self.close_btn.setFocusPolicy(QtCore.Qt.NoFocus)
         self.close_btn.clicked.connect(self.close_ad)
+        # przycisk ukryty, ale zajmuje miejsce - ramka nie przeskakuje, gdy sie pojawia
+        policy = self.close_btn.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.close_btn.setSizePolicy(policy)
         top_row.addWidget(self.close_btn)
         ad_layout.addLayout(top_row)
         self.ad_title = QLabel("")
@@ -112,6 +139,8 @@ class ReadingTaskWidget(BuiltinTaskWidget):
 
         self.ad_timer = self.make_timer(self.show_ad)
         self.close_timer = self.make_timer(self.close_btn.show)
+        self.layout_timer = self.make_timer(self.layout_pages)
+        self.paragraphs = []
         self.pages = []
         self.page = 0
         self.ads = []
@@ -120,48 +149,37 @@ class ReadingTaskWidget(BuiltinTaskWidget):
         self.ad_close_times = []
         self.max_page_seen = 0
         self.text_end_logged = False
+        self.laid_out_size = None
 
     def all_timers(self):
-        return super(ReadingTaskWidget, self).all_timers() + [self.ad_timer, self.close_timer]
+        return super(ReadingTaskWidget, self).all_timers() + [self.ad_timer, self.close_timer, self.layout_timer]
 
     # ---------- start / koniec ----------
 
     def begin(self):
         self.state = "running"
-        self.instruction_label.hide()
-        self.stimulus_label.hide()
+        for widget in (self.instruction_label, self.stimulus_label, self.hud, self.clock_label,
+                       self.warning_label, self.answer_label, self.legend_label):
+            widget.hide()
         self.clock.start()
         self.log("task_start", expected=self.duration_ms, stimulus=self.task[3])
         self.end_timer.start(self.duration_ms)
         self.setCursor(QtCore.Qt.ArrowCursor)
 
-        font = self.params["font"]
-        # rozmiar ekranu (zaraz po showFullScreen() okno moze jeszcze miec stary rozmiar)
-        screen = (self.screen() or QApplication.primaryScreen()).geometry()
-        width = max(700, min(1300, int(screen.width() * 0.7)))
-        page_chars = self.params["page_chars"]
-        if page_chars <= 0:
-            # automatycznie: tyle tekstu, ile zmiesci sie na ekranie (z zapasem na odstepy miedzy akapitami)
-            lines = max(6, int((screen.height() - 260) / (font * 1.5)))
-            page_chars = int(lines * width / (font * 0.5) * 0.7)
-        self.pages = make_pages(read_blocks(self.params["text"]), page_chars) or \
-            [["(Brak pliku z tekstem: %s)" % self.params["text"]]]
-        self.log("phase", stimulus="pages", expected=len(self.pages), isi_ms=page_chars)
+        self.paragraphs = read_blocks(self.params["text"]) or ["(Brak pliku z tekstem: %s)" % self.params["text"]]
         self.ads = []
         for block in read_blocks(self.params["ads"]):
             lines = block.split("\n")
             self.ads.append((lines[0].strip(), " ".join(line.strip() for line in lines[1:])))
+        self.pages = []
         self.page = 0
         self.max_page_seen = 0
         self.ad_count = 0
         self.ad_close_times = []
         self.text_end_logged = False
-        self.text_label.setFixedWidth(width)
-        self.text_label.setStyleSheet("font-family: Georgia, 'Times New Roman', serif; font-size: %dpx; "
-                                      "color: #e6e6e6;" % font)
-        self.text_label.show()
-        self.page_label.show()
-        self.show_page(0)
+        self.laid_out_size = None
+        # podzial na strony dopiero, gdy okno ma juz pelnoekranowy rozmiar
+        self.layout_timer.start(150)
         self.schedule_ad()
 
     def finish(self, aborted=False):
@@ -177,21 +195,101 @@ class ReadingTaskWidget(BuiltinTaskWidget):
         self.text_label.hide()
         self.page_label.hide()
         self.stimulus_label.show()
+        for widget in (self.clock_label, self.answer_label):
+            widget.show()
         self.setCursor(QtCore.Qt.BlankCursor)
 
-    # ---------- tekst ----------
+    # ---------- strony ----------
+
+    def text_width(self):
+        return max(500, min(1300, int(self.width() * 0.7)))
+
+    def measure(self, paragraphs, first_page, width):
+        """Wysokosc [px], jaka zajmie strona z tymi akapitami (ta sama czcionka, szerokosc i HTML co na ekranie)."""
+        doc = QTextDocument()
+        font = QFont(TEXT_FONT)
+        font.setPixelSize(self.params["font"])
+        doc.setDefaultFont(font)
+        doc.setTextWidth(width)
+        doc.setHtml(page_html(paragraphs, first_page))
+        return doc.size().height()
+
+    def paginate(self, width, max_height):
+        """Akapity -> strony, z ktorych kazda miesci sie w max_height. Za dlugi akapit jest dzielony na zdania."""
+        pieces = []
+        for paragraph in self.paragraphs:
+            if self.measure([paragraph], False, width) <= max_height:
+                pieces.append(paragraph)
+                continue
+            chunk = ""
+            for sentence in re.split(r"(?<=[.!?…])\s+", paragraph):
+                candidate = (chunk + " " + sentence).strip()
+                if chunk and self.measure([candidate], False, width) > max_height:
+                    pieces.append(chunk)
+                    chunk = sentence
+                else:
+                    chunk = candidate
+            if chunk:
+                pieces.append(chunk)
+        pages, current = [], []
+        for piece in pieces:
+            trial = current + [piece]
+            if current and self.measure(trial, not pages, width) > max_height:
+                pages.append(current)
+                current = [piece]
+            else:
+                current = trial
+        if current:
+            pages.append(current)
+        return pages
+
+    def layout_pages(self):
+        """Podzial na strony wedlug rzeczywistej wielkosci okna. Zachowuje miejsce w tekscie przy zmianie rozmiaru."""
+        if self.state != "running":
+            return
+        first_piece = self.pages[self.page][0] if self.pages else None
+        width = self.text_width()
+        max_height = max(200, self.height() - PAGE_RESERVE) * 0.95   # 5% zapasu na marginesy QLabel
+        if self.params["page_chars"] > 0:
+            self.pages = make_pages(self.paragraphs, self.params["page_chars"])
+        else:
+            self.pages = self.paginate(width, max_height)
+        self.laid_out_size = self.size()
+        self.text_label.setFixedWidth(width)
+        self.text_label.setStyleSheet("font-family: %s, 'Times New Roman', serif; font-size: %dpx; color: #e6e6e6;"
+                                      % (TEXT_FONT, self.params["font"]))
+        # stala wysokosc pola tekstu = najwyzsza strona: uklad (wysrodkowany sprezynami) sam z siebie daje
+        # etykiecie tylko jej "preferowana" wysokosc i ucinal dol strony; stala wysokosc = numer strony nie skacze
+        tallest = 0
+        for number, page in enumerate(self.pages):
+            html_text = page_html(page, number == 0)
+            self.text_label.setText(html_text)
+            tallest = max(tallest, self.text_label.heightForWidth(width),
+                          self.measure(page, number == 0, width))
+        self.text_label.setFixedHeight(int(min(math.ceil(tallest) + 4, max(200, self.height() - PAGE_RESERVE))))
+        self.log("phase", stimulus="pages", expected=len(self.pages), isi_ms=int(max_height),
+                 x_px=self.width(), y_px=self.height())
+        new_page = 0
+        if first_piece is not None:
+            for i, page in enumerate(self.pages):
+                if any(first_piece in piece or piece in first_piece for piece in page):
+                    new_page = i
+                    break
+        self.text_label.show()
+        self.page_label.show()
+        self.show_page(new_page)
+
+    def resizeEvent(self, event):
+        super(ReadingTaskWidget, self).resizeEvent(event)
+        if self.state == "running" and self.laid_out_size is not None and self.size() != self.laid_out_size:
+            self.layout_timer.start(150)
+        if self.ad.isVisible():
+            self.place_ad()
 
     def show_page(self, index):
         self.page = max(0, min(index, len(self.pages) - 1))
         self.max_page_seen = max(self.max_page_seen, self.page)
-        paragraphs = []
-        for i, paragraph in enumerate(self.pages[self.page]):
-            text = html.escape(paragraph).replace("\n", " ")
-            if self.page == 0 and i == 0 and len(paragraph) < 80:
-                text = "<b>%s</b>" % text   # tytul opowiadania
-            paragraphs.append("<p style='margin-bottom:18px; line-height:140%%'>%s</p>" % text)
-        body = "".join(paragraphs)
-        self.text_label.setText(body)
+        self.text_label.setText(page_html(self.pages[self.page], self.page == 0))
         self.page_label.setText("Strona %d z %d     (STRZAŁKA W PRAWO – dalej, W LEWO – wstecz)"
                                 % (self.page + 1, len(self.pages)))
         self.log("page", trial=self.page + 1, expected=len(self.pages))
@@ -199,7 +297,7 @@ class ReadingTaskWidget(BuiltinTaskWidget):
     def keyPressEvent(self, event):
         key = event.key()
         if self.state == "running" and key in NEXT_KEYS + PREV_KEYS:
-            if event.isAutoRepeat():
+            if event.isAutoRepeat() or not self.pages:
                 return
             if self.ad.isVisible():
                 self.log("ad_blocked_key", trial=self.ad_count)
@@ -229,8 +327,7 @@ class ReadingTaskWidget(BuiltinTaskWidget):
         self.ad_count += 1
         self.ad_title.setText(title)
         self.ad_body.setText(body)
-        w, h = int(self.width() * 0.6), int(self.height() * 0.5)
-        self.ad.setGeometry((self.width() - w) // 2, (self.height() - h) // 2, w, h)
+        self.place_ad()
         self.close_btn.hide()
         self.ad.show()
         self.ad.raise_()
@@ -239,6 +336,11 @@ class ReadingTaskWidget(BuiltinTaskWidget):
                                      max(self.params["close_delay"], self.params["close_delay_max"]))
         self.close_timer.start(close_delay)
         self.log("ad_show", trial=self.ad_count, stimulus=title, isi_ms=close_delay)
+
+    def place_ad(self):
+        """Reklama na srodku okna (takze po zmianie rozmiaru okna)."""
+        w, h = int(self.width() * 0.6), int(self.height() * 0.5)
+        self.ad.setGeometry((self.width() - w) // 2, (self.height() - h) // 2, w, h)
 
     def close_ad(self):
         if not self.ad.isVisible():

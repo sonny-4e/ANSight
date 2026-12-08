@@ -10,10 +10,12 @@ Klawisze prowadzacego: Esc w trakcie zadania - pomija zadanie; Esc dwa razy na e
 badanie; Esc na ekranie koncowym - powrot do ekranu startowego.
 """
 import html
+import math
 import os
 import time
 
 from PyQt5 import QtCore
+from PyQt5.QtGui import QTextDocument
 from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout
 
 from src.model import builtin_tasks, results, study
@@ -79,6 +81,7 @@ class SessionWindow(QWidget):
         self.points_label.setObjectName("box")
         self.points_label.setWordWrap(True)
         self.points_label.setTextFormat(QtCore.Qt.RichText)
+        self.points_label.setIndent(0)   # bez tego QLabel z ramka dodaje wciecie i zawija tekst inaczej niz pomiar
         self.box = self.points_label
         layout.addWidget(self.points_label, 0, QtCore.Qt.AlignHCenter)
 
@@ -99,10 +102,12 @@ class SessionWindow(QWidget):
         self.task_widgets = {builtin_tasks.SQUARES: self.squares, builtin_tasks.READING: self.reading}
         for widget in (self.builtin, self.squares, self.reading):
             widget.task_ended.connect(self.item_ended)
+        # film jest pokazywany W TYM oknie (warstwa na calym oknie sesji), a nie w osobnym oknie:
+        # osobne okno pelnoekranowe otwieralo sie czasem pod oknem sesji i pierwszy film gral niewidoczny
         self.video = VideoWidget()
+        self.video.setParent(self)
         self.video.task_ended.connect(self.item_ended)
         self.video.hide()
-        layout.addWidget(self.video)
 
         self.part = ""
         self.stages = []
@@ -120,15 +125,24 @@ class SessionWindow(QWidget):
 
     # ---------- start / koniec ----------
 
-    def run(self, part, stages, folder, code):
+    def run(self, part, stages, folder, code, screen=None):
         self.part = part
         self.stages = stages
         self.folder = folder
         self.code = code
         self.stage_idx = 0
         self.results = []
+        if screen is not None:
+            # badanie na tym monitorze, na ktorym byl ekran startowy (przy dwoch monitorach)
+            self.setGeometry(screen.geometry())
         self.showFullScreen()
         self.show_intro()
+
+    def resizeEvent(self, event):
+        super(SessionWindow, self).resizeEvent(event)
+        self.video.setGeometry(self.rect())
+        if self.points_label.text():
+            self.fit_box(self.points_label.text())   # ramka liczona od szerokosci okna (np. po przejsciu na pelny ekran)
 
     def close_session(self, aborted):
         for widget in (self.builtin, self.squares, self.reading):
@@ -145,11 +159,8 @@ class SessionWindow(QWidget):
         self.header_label.setText(header)
         self.title_label.setText(title)
         self.duration_label.setText(duration)
-        width = max(800, min(1500, int(self.width() * 0.75)))
-        self.points_label.setFixedWidth(width)
         self.points_label.setText(body_html)
-        # QLabel z akapitami i zawijaniem zaniza wysokosc - zapas na jedna linie
-        self.points_label.setMinimumHeight(self.points_label.heightForWidth(width) + 45)
+        self.fit_box(body_html)
         self.box.setVisible(bool(body_html))
         self.threshold_label.setText(threshold_html)
         self.threshold_label.setVisible(bool(threshold_html))
@@ -157,6 +168,23 @@ class SessionWindow(QWidget):
         self.raise_()
         self.activateWindow()
         self.setFocus()
+
+    def fit_box(self, body_html):
+        """Ramka dokladnie na tresc: szerokosc do 75% ekranu (wezsza, gdy tresc jest krotka, np. tabela
+        wynikow), wysokosc zmierzona tak jak QLabel rysuje tekst - bez pustego miejsca i bez ucinania.
+        (heightForWidth QLabel zle liczy akapity i tabele, stad wczesniej puste pasy w ramce)"""
+        label = self.points_label
+        label.ensurePolished()
+        frame = 2 * (36 + 2), 2 * (24 + 2)        # padding + ramka ze STYLE (QLabel#box)
+        max_inner = max(700, min(1500, int(self.width() * 0.75))) - frame[0]
+        doc = QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(label.font())
+        doc.setHtml(body_html)
+        doc.setTextWidth(max_inner)
+        inner = max(min(max_inner, 600), min(max_inner, math.ceil(doc.idealWidth()) + 4))
+        doc.setTextWidth(inner)
+        label.setFixedSize(inner + frame[0], math.ceil(doc.size().height()) + frame[1] + 6)
 
     def show_intro(self):
         stage = self.stages[self.stage_idx]
@@ -211,7 +239,7 @@ class SessionWindow(QWidget):
         self.stage_note = ""
         self.run_item()
 
-    def run_item(self):
+    def run_item(self, use_dot=False):
         stage = self.stages[self.stage_idx]
         item = stage["items"][self.item_idx]
         task = study.item_task(item, self.item_idx + 1)
@@ -225,16 +253,20 @@ class SessionWindow(QWidget):
             "stage_count": len(self.stages),
             "stage_name": stage["title"],
             "label": stage["label"],
+            "screen": self.screen(),   # okna zadan otwieraja sie na tym samym monitorze co okno sesji
         }
         if isinstance(item, dict):
-            if os.path.exists(item["video"]):
+            if os.path.exists(item["video"]) and not use_dot:
+                self.video.setGeometry(self.rect())
                 self.video.show()
-                self.video.start(task, context)
+                self.video.raise_()
+                self.video.start(task, dict(context, embedded=True))
                 return
-            # brak filmu (np. testowanie bez plikow): kropka na ekranie przez ten sam czas
-            print("warning: missing video", item["video"], "- showing a dot instead")
-            self.stage_note += "brak pliku %s; " % item["video"]
-            task = [task[0], task[1] + " (brak filmu)", "relax",
+            # brak filmu albo blad odtwarzania: kropka na ekranie przez ten sam czas (etap nie skraca sie)
+            if not use_dot:
+                print("warning: missing video", item["video"], "- showing a dot instead")
+                self.stage_note += "brak pliku %s; " % item["video"]
+            task = [task[0], task[1] + " (zamiast filmu)", "relax",
                     builtin_tasks.make_path(builtin_tasks.REST, {"display": "dot"}), "00:00:00", task[5]]
         kind = builtin_tasks.parse_path(task[3])[0]
         self.task_widgets.get(kind, self.builtin).start(task, context)
@@ -243,6 +275,11 @@ class SessionWindow(QWidget):
         sender = self.sender()
         if sender is self.video:
             self.video.hide()
+            if summary and summary[0] == "error":
+                # film nie dal sie odtworzyc: zamiast pomijac etap, kropka przez ten sam czas
+                self.stage_note += "blad odtwarzania %s; " % self.video.task[3]
+                QtCore.QTimer.singleShot(0, lambda: self.run_item(use_dot=True))
+                return
         elif getattr(sender, "last_score", None) is not None:
             self.stage_scores.append(sender.last_score)
         if summary and str(summary[0]).startswith("aborted"):
@@ -293,6 +330,9 @@ class SessionWindow(QWidget):
                 else:
                     self.esc_armed = True
                     self.hint_label.setText("Naciśnij Esc jeszcze raz, aby PRZERWAĆ badanie  (SPACJA – kontynuuj)")
+        elif self.state == "running" and key == QtCore.Qt.Key_Escape and self.video.isVisible():
+            # Esc pomija film takze wtedy, gdy fokus zostal na oknie sesji (a nie na odtwarzaczu)
+            self.video.finish("aborted", aborted=True)
         elif self.state == "summary" and key == QtCore.Qt.Key_Space:
             self.show_debrief()
         elif self.state == "end" and key == QtCore.Qt.Key_Escape:

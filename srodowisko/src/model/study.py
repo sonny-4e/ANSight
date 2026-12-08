@@ -18,9 +18,9 @@ Film krotszy niz `duration` jest zapetlany, dluzszy - ucinany.
 
 Media (filmy, muzyka, obrazki, dzwieki) sa w resources/media/ - kopia folderu "Media" ze wspolnego
 Dysku Google (podfoldery filmy, muzyka, obrazki, dzwieki). Nie sa w gicie.
-Pliki z Dysku uzyte w badaniu: filmy relaks1-3 (kalibracja), relaks4-7 i relaks8-10 (test),
-relaks11 zapasowy; obrazki relax_nature.jpg, relax_nature2.jpg; muzyka rzeka.mp3 (kalibracja),
-pianino.mp3 i deszcz.mp3 (test); dzwieki Blad.wav i Zegar.wav.
+Pliki z Dysku uzyte w badaniu: filmy relaks11 i relaks10 (kalibracja, wg Julki: film -> Stroop -> film),
+relaks4-7 i relaks1-3 (test), relaks8-9 nieuzywane; obrazki relax_nature.jpg, relax_nature2.jpg;
+muzyka pianino.mp3 i deszcz.mp3 (test); dzwieki Blad.wav i Zegar.wav.
 """
 from src.model import builtin_tasks
 
@@ -38,11 +38,8 @@ CALIBRATION = [
         "title": "Relaks – spokojne nagrania",
         "label": "relax",
         "points": RELAX_POINTS,
-        "items": [
-            {"video": "resources/media/filmy/relaks1.mp4", "duration": "00:01:00"},
-            {"video": "resources/media/filmy/relaks2.mp4", "duration": "00:01:00"},
-            {"video": "resources/media/filmy/relaks3.mp4", "duration": "00:01:00"},
-        ],
+        # film relaks11 trwa 2:51 - etap tyle samo, zeby film nie zaczynal sie od nowa pod koniec
+        "items": [{"video": "resources/media/filmy/relaks11.mp4", "duration": "00:02:51"}],
     },
     {
         "title": "Zadanie KOLORY",
@@ -60,10 +57,11 @@ CALIBRATION = [
         "items": ["Test Stroopa - kalibracja (2 s z presją)"],
     },
     {
-        "title": "Relaks – dźwięki natury",
+        "title": "Relaks – spokojne nagrania",
         "label": "relax",
         "points": RELAX_POINTS,
-        "items": ["Relaks - dźwięki natury (3 min)"],
+        # film relaks10 trwa 2:55
+        "items": [{"video": "resources/media/filmy/relaks10.mp4", "duration": "00:02:55"}],
     },
 ]
 
@@ -155,9 +153,10 @@ MAIN_TEST = [
         "label": "relax",
         "points": RELAX_POINTS,
         "items": [
-            {"video": "resources/media/filmy/relaks8.mp4", "duration": "00:01:00"},
-            {"video": "resources/media/filmy/relaks9.mp4", "duration": "00:01:00"},
-            {"video": "resources/media/filmy/relaks10.mp4", "duration": "00:01:00"},
+            # relaks10 jest teraz w kalibracji - tu filmy, ktorych kalibracja juz nie uzywa (kazdy >= 75 s)
+            {"video": "resources/media/filmy/relaks1.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks2.mp4", "duration": "00:01:00"},
+            {"video": "resources/media/filmy/relaks3.mp4", "duration": "00:01:00"},
         ],
     },
     {

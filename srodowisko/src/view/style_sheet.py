@@ -119,11 +119,6 @@ QPushButton
     max-width: 150px;
 }
 
-QVideoWidget
-{
-    max-width: 800px;
-    max-high: 480px;
-}
 
 QPushButton:pressed
 {

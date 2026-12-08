@@ -8,15 +8,14 @@ a filmy, muzyka i obrazki są z Pexels / Pixabay i nie wolno ich rozpowszechnia�
 
 | Plik | Gdzie używany |
 | --- | --- |
-| `filmy/relaks1.mp4`, `relaks2.mp4`, `relaks3.mp4` | kalibracja, etap 1 (po 1 min) |
+| `filmy/relaks11.mp4` | kalibracja, etap 1 (cały film, 2:51) |
+| `filmy/relaks10.mp4` | kalibracja, etap 3 (cały film, 2:55) |
 | `filmy/relaks4.mp4` – `relaks7.mp4` | test główny, etap 4 (po 1 min) |
-| `filmy/relaks8.mp4` – `relaks10.mp4` | test główny, etap 8 (po 1 min) |
-| `filmy/relaks11.mp4` | zapasowy |
-| `obrazki/relax_nature.jpg` | kalibracja etap 3, test etap 7 |
-| `obrazki/relax_nature2.jpg` | test etap 1 |
-| `muzyka/rzeka.mp3` | kalibracja, etap 3 |
-| `muzyka/pianino.mp3` | test, etap 1 |
-| `muzyka/deszcz.mp3` | test, etap 7 |
+| `filmy/relaks1.mp4` – `relaks3.mp4` | test główny, etap 9 (po 1 min) |
+| `filmy/relaks8.mp4`, `relaks9.mp4` | nieużywane (zapasowe) |
+| `obrazki/relax_nature2.jpg` + `muzyka/pianino.mp3` | test, etap 1 |
+| `obrazki/relax_nature.jpg` + `muzyka/deszcz.mp3` | test, etap 7 |
+| `muzyka/rzeka.mp3` | nieużywana (była w starej kalibracji) |
 | `dzwieki/Blad.wav` | dźwięk błędu (Stroop, N-back, Liczby) |
 | `dzwieki/Zegar.wav` | tykanie w Stroopie |
 

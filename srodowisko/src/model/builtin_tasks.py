@@ -115,7 +115,7 @@ DEFAULTS = {
     READING: {
         "text": "resources/teksty/tekst.txt",       # tekst do czytania (akapity oddzielone pusta linia)
         "ads": "resources/teksty/reklamy.txt",      # reklamy: oddzielone pusta linia, 1. linia = naglowek
-        "page_chars": 0,         # ile znakow najwyzej na stronie; 0 = automatycznie wedlug wielkosci ekranu
+        "page_chars": 0,         # 0 = strony dopasowane do ekranu (mierzone); >0 = najwyzej tyle znakow na stronie
         "font": 30,              # wielkosc liter tekstu [px]
         "ad_min": 40,            # pierwsza i kolejne reklamy pojawiaja sie co ad_min ... [s]
         "ad_max": 70,            # ... do ad_max sekund (losowo)

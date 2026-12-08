@@ -127,6 +127,10 @@ Uwaga: w Stroopie z fałszywym rankingiem (kalibracja) `score` musi zostać `0`.
 
 Najprościej zrobić je jako **osobną klasę dziedziczącą po `BuiltinTaskWidget`**, tak jak `squares_task_widget.py` i `reading_task_widget.py`. Dostaje wtedy za darmo timery, pasek u góry, zapis do `trials.csv` i koniec etapu, a nadpisuje tylko `begin()`, `next_trial()`, `close_trial()`, obsługę klawiszy lub myszy, `score_percent()` i `summary()`. Nową klasę trzeba dopisać w `session_window.py` do słownika `task_widgets` (rodzaj zadania → okno). Tak nie zmienia się pliku z zadaniami innych osób.
 
+Układ okna zadania: pasek (etap, próba, czas, wynik) jest przyklejony do górnej krawędzi, a reszta jest wyśrodkowana pod nim dwiema „sprężynami”. Własne elementy podklasa dodaje przez `self.insert_content(widget)`, a nie `layout.addWidget(...)`, bo wtedy trafiłyby pod dolną sprężynę.
+
+Rozmiary czcionek i ramek są dobrane do ekranu 1920×1080. Na większym ekranie (np. 2560×1440) `main.py` powiększa cały program w tej samej proporcji (`QT_SCALE_FACTOR`), więc układ wygląda tak samo. Wyłączenie: zmienna środowiskowa `ANSIGHT_SKALA=1`.
+
 Druga droga, czyli dopisanie zadania wprost do `builtin_task_widget.py`:
 
 **`src/model/builtin_tasks.py`**

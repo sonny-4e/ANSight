@@ -18,7 +18,7 @@ from PyQt5 import QtCore, QtMultimedia
 from PyQt5.QtCore import QUrl
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtMultimedia import QMediaPlayer, QMediaContent
-from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QHBoxLayout
+from PyQt5.QtWidgets import QWidget, QLabel, QVBoxLayout, QHBoxLayout, QLayout
 
 from src.model import builtin_tasks
 
@@ -124,9 +124,12 @@ class BuiltinTaskWidget(QWidget):
         self.setStyleSheet("background-color: %s; color: %s;" % (BACKGROUND, FOREGROUND))
         self.setCursor(QtCore.Qt.BlankCursor)
 
+        # UKLAD: pasek (hud) przyklejony do gornej krawedzi, reszta (zegar, bodziec, legenda) na srodku
+        # ponizej - rozpychana dwoma "sprezynami" (stretch) dodanymi na koncu __init__
         layout = QVBoxLayout()
         self.setLayout(layout)
-        layout.setAlignment(QtCore.Qt.AlignCenter)
+        # okno zadania ma zawsze rozmiar ekranu - elementy nie moga wymuszac okna wiekszego niz ekran
+        layout.setSizeConstraint(QLayout.SetNoConstraint)
 
         # pasek u gory jak w StressInduction: etap i numer proby | "Zostalo czasu" | procent poprawnych
         self.hud = QWidget()
@@ -199,6 +202,10 @@ class BuiltinTaskWidget(QWidget):
             policy = widget.sizePolicy()
             policy.setRetainSizeWhenHidden(True)
             widget.setSizePolicy(policy)
+        # sprezyny: po pasku u gory i na samym dole - tresc zadania wysrodkowana w pozostalym miejscu.
+        # Podklasy dodajace wlasne elementy wstawiaja je przed dolna sprezyne: insert_content(widget)
+        layout.insertStretch(1, 1)
+        layout.addStretch(1)
 
         # kropka do podazania wzrokiem - poza ukladem, przesuwana recznie
         self.pursuit_dot = QLabel(self)
@@ -237,6 +244,11 @@ class BuiltinTaskWidget(QWidget):
         self.in_gap = False          # Stroop z liczbami: przerwa po odpowiedzi
         self.current_limit = 0       # Stroop z liczbami: aktualny limit na odpowiedz [ms]
         self.last_score = None       # procent poprawnych z ostatniego zadania (dla okna sesji)
+
+    def insert_content(self, widget, alignment=QtCore.Qt.Alignment()):
+        """Dodaje element podklasy do wysrodkowanej czesci ekranu (przed dolna sprezyna)."""
+        layout = self.layout()
+        layout.insertWidget(layout.count() - 1, widget, 0, alignment)
 
     @staticmethod
     def make_timer(slot):
@@ -292,7 +304,12 @@ class BuiltinTaskWidget(QWidget):
         self.legend_label.setText("")
         self.legend_label.hide()
         self.pursuit_dot.hide()
+        screen = self.context.get("screen")
+        if screen is not None:
+            # przy dwoch monitorach: zadanie na tym samym ekranie co okno sesji
+            self.setGeometry(screen.geometry())
         self.showFullScreen()
+        self.raise_()
         self.activateWindow()
         self.setFocus()
         if self.context.get("skip_instruction"):

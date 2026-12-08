@@ -32,10 +32,11 @@ class VideoWidget(QWidget):
         self.end_timer.timeout.connect(lambda: self.finish("empty"))
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
+        self.setStyleSheet("background-color: black;")
 
         self.video_widget = QVideoWidget()
-        self.video_widget.setMaximumSize(800, 600)
         self.video_widget.setFocusPolicy(QtCore.Qt.StrongFocus)
         self.video_widget.installEventFilter(self)
         layout.addWidget(self.video_widget)
@@ -92,7 +93,10 @@ class VideoWidget(QWidget):
         if self.duration_ms > 0:
             self.end_timer.start(self.duration_ms)
         self.media_player.setMedia(QMediaContent(QUrl.fromLocalFile(os.path.abspath(task[3]))))
-        self.video_widget.setFullScreen(True)
+        if not self.context.get("embedded"):
+            # osobne okno pelnoekranowe (stary tryb); w oknie sesji film jest pokazywany w nim samym
+            # (embedded), bo osobne okno potrafilo otworzyc sie POD oknem sesji - film gral niewidoczny
+            self.video_widget.setFullScreen(True)
         self.video_widget.setFocus()
         self.media_player.play()
 

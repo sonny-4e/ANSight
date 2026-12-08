@@ -28,8 +28,9 @@ class Controller:
         self.session_window.finished.connect(self.part_finished)
 
     def start_part(self, part, folder, code):
+        screen = self.main_window.screen()   # badanie na monitorze, na ktorym jest ekran startowy
         self.main_window.hide()
-        self.session_window.run(part, study.STUDIES[part], folder, code)
+        self.session_window.run(part, study.STUDIES[part], folder, code, screen)
 
     def part_finished(self, part, aborted):
         self.main_window.show()
