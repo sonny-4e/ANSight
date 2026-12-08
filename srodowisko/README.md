@@ -107,6 +107,7 @@ Wszystkie parametry z opisami są w słowniku `DEFAULTS`. Najważniejsze:
 | N-back | `clock`, `feedback`, `error_sound`, `score` | zegar, „Błąd!”, dźwięk błędu, procent poprawnych na ekranie |
 | Stroop | `mode` | `color` – nazwy kolorów (klawisze 1–4), `number` – dwie liczby (strzałki) |
 | Stroop | `isi` | `color`: czas na odpowiedź |
+| Stroop | `digits` | `number`: ile cyfr mają liczby – `1` = 1–9 (domyślnie), `2` = losowe liczby dwucyfrowe 10–99 |
 | Stroop | `limit_start`, `limit_min`, `limit_step`, `step_every` | `number`: limit na odpowiedź, który skraca się co `step_every` prób (0 = bez limitu) |
 | Stroop | `mid_message`, `tick_sound`, `trial_timer`, `score` | fałszywy ranking w połowie, tykanie, „Zostało czasu”, procent poprawnych |
 | Kwadraty | `size_start`, `size_min`, `size_step` | bok kwadratu na początku, najmniejszy i o ile maleje [px] |

@@ -649,7 +649,9 @@ class BuiltinTaskWidget(QWidget):
         self.close_trial()
         self.in_gap = False
 
-        left, right = random.sample(range(1, 10), 2)
+        # parametr digits: 1 -> liczby 1-9, 2 -> 10-99 (dwie rozne liczby o tej samej liczbie cyfr)
+        digits = max(1, min(3, self.params.get("digits", 1)))
+        left, right = random.sample(range(1 if digits == 1 else 10 ** (digits - 1), 10 ** digits), 2)
         larger_side = "left" if left > right else "right"
         congruent = random.random() < self.params["congruent"]
         # zgodna: wieksza wartosc wieksza czcionka; niezgodna: wieksza wartosc mniejsza czcionka

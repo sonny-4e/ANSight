@@ -92,6 +92,7 @@ DEFAULTS = {
         "limit_step": 100,       # [number] o ile skraca sie limit [ms] ...
         "step_every": 10,        # [number] ... co tyle prob
         "gap": 400,              # [number] przerwa po odpowiedzi przed kolejna para liczb [ms]
+        "digits": 1,             # [number] ile cyfr maja liczby: 1 = 1-9, 2 = losowe 10-99
         "score": 0,              # 1 = procent poprawnych widoczny na ekranie (na czerwono)
         "trial_timer": 1,        # 1 = odliczanie "Zostalo czasu" przy kazdej probie (gdy jest limit)
     },
@@ -149,11 +150,11 @@ VARIANTS = [
                 "score": 1},
      "duration": "00:03:00"},
     {"name": "Liczby - bez limitu czasu (1 min)", "kind": STROOP,
-     "params": {"mode": "number", "limit_start": 0, "congruent": 0.5, "clock": 0, "error_sound": 0, "feedback": 0,
+     "params": {"mode": "number", "digits": 2, "limit_start": 0, "congruent": 0.5, "clock": 0, "error_sound": 0, "feedback": 0,
                 "mid_message": 0, "tick_sound": 0, "score": 1},
      "duration": "00:01:00"},
     {"name": "Liczby - malejący limit czasu (3 min)", "kind": STROOP,
-     "params": {"mode": "number", "limit_start": 1500, "limit_min": 700, "limit_step": 100, "step_every": 10,
+     "params": {"mode": "number", "digits": 2, "limit_start": 1500, "limit_min": 700, "limit_step": 100, "step_every": 10,
                 "congruent": 0.3, "clock": 1, "error_sound": 1, "feedback": 1, "mid_message": 0, "tick_sound": 0,
                 "score": 1},
      "duration": "00:03:00"},
